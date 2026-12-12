@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net.Mime;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Watchorderfin.Configuration;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -50,8 +51,7 @@ public class WatchOrderController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<WatchOrder>>> GetOrders([FromRoute] Guid itemId, CancellationToken cancellationToken)
     {
-        var userId = User.Claims.FirstOrDefault(c => c.Type == UserIdClaim)?.Value;
-        var user = Guid.TryParse(userId, out var id) ? _users.GetUserById(id) : null;
+        var user = CurrentUser();
         var item = _library.GetItemById(itemId);
         if (user is null || item is null || !item.IsVisible(user))
         {
@@ -59,6 +59,33 @@ public class WatchOrderController : ControllerBase
         }
 
         return Ok(await _service.GetOrdersAsync(item, user, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Resolves a manual order as typed in the config page, without saving it.
+    /// </summary>
+    /// <param name="order">The order.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>One line per entry: its title, the library item id, and an error when it was not resolved.</returns>
+    [HttpPost("Manual/Preview")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> PreviewManual([FromBody] ManualOrder order, CancellationToken cancellationToken)
+    {
+        var user = CurrentUser();
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var (built, lines) = await _service.PreviewManualAsync(order, user, cancellationToken).ConfigureAwait(false);
+        return Ok(built.Entries.Zip(lines, (e, l) => new { e.Title, e.JellyfinId, l.Error }));
+    }
+
+    private Jellyfin.Database.Implementations.Entities.User? CurrentUser()
+    {
+        var userId = User.Claims.FirstOrDefault(c => c.Type == UserIdClaim)?.Value;
+        return Guid.TryParse(userId, out var id) ? _users.GetUserById(id) : null;
     }
 
     /// <summary>

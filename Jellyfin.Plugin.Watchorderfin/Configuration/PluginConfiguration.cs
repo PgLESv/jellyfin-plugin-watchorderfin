@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.Watchorderfin.Configuration;
@@ -11,4 +13,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets the TMDB API key (v3 key) or read access token (v4).
     /// </summary>
     public string TmdbApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the watch orders written by admins.
+    /// </summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "The config page posts JSON, which needs a setter.")]
+    public Collection<ManualOrder> ManualOrders { get; set; } = [];
 }

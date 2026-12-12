@@ -20,7 +20,7 @@ namespace Jellyfin.Plugin.Watchorderfin;
 /// <summary>
 /// Finds the watch orders of a library item and links each entry to the library.
 /// </summary>
-public class WatchOrderService
+public partial class WatchOrderService
 {
     // a show can have many episode groups; fetching each costs one TMDB call
     private const int MaxEpisodeGroups = 10;
@@ -106,6 +106,8 @@ public class WatchOrderService
             Resolve(order, user, animeIds);
         }
 
+        // admin-written orders come first: they exist because the automatic ones were not enough
+        orders.InsertRange(0, GetManualOrders(item, user, animeIds));
         return orders;
     }
 
