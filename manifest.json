@@ -6,6 +6,15 @@
     "description": "Adiciona um botão Watch Order na página do item, com a ordem de lançamento das coleções do TMDB e as ordens alternativas de episódios. Requer o plugin File Transformation.",
     "owner": "PgLESv",
     "category": "General",
-    "versions": []
+    "versions": [
+      {
+        "version": "0.1.0.0",
+        "changelog": "https://github.com/PgLESv/jellyfin-plugin-watchorderfin/releases/tag/v0.1.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/PgLESv/jellyfin-plugin-watchorderfin/releases/download/v0.1.0/watchorderfin_0.1.0.0.zip",
+        "checksum": "f91a809b6a03b012c7a2fa916ea1483b",
+        "timestamp": "2026-12-12T17:19:16Z"
+      }
+    ]
   }
 ]
