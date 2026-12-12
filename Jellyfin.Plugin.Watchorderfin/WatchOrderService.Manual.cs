@@ -22,6 +22,8 @@ namespace Jellyfin.Plugin.Watchorderfin;
 /// </content>
 public partial class WatchOrderService
 {
+    private const string InvalidLine = "Formato não reconhecido";
+
     /// <summary>
     /// Builds a manual order for the admin preview, with the problem of each line.
     /// </summary>
@@ -42,7 +44,7 @@ public partial class WatchOrderService
         {
             var found = line.Source is null ? null : FindManual(line, user, animeIds);
             var error = line.Source is null
-                ? "Formato não reconhecido"
+                ? InvalidLine
                 : found is null ? "Não está na biblioteca" : null;
             lines.Add((found, error));
             entries.Add(new WatchOrderEntry
@@ -65,7 +67,8 @@ public partial class WatchOrderService
     public IEnumerable<(string Id, string Name)> GetOwnPlaylists(User user)
         => _library.GetItemList(new InternalItemsQuery(user) { IncludeItemTypes = [BaseItemKind.Playlist], Recursive = true })
             .OfType<Playlist>()
-            .Where(p => p.OwnerUserId == user.Id)
+            // empty ones are skipped: nothing to import, and some plugins leave dozens of empty "watchlist" playlists behind
+            .Where(p => p.OwnerUserId == user.Id && p.LinkedChildren.Length > 0)
             .OrderBy(p => p.SortName, StringComparer.OrdinalIgnoreCase)
             .Select(p => (Id(p)!, p.Name));
 
@@ -96,7 +99,10 @@ public partial class WatchOrderService
                 var title = Text(hit, type == "movie" ? "title" : "name") ?? "?";
                 var year = Text(hit, type == "movie" ? "release_date" : "first_air_date") is { Length: >= 4 } date ? date[..4] : null;
                 var poster = Text(hit, "poster_path");
-                var inLibrary = FindByTmdb(type == "movie" ? BaseItemKind.Movie : BaseItemKind.Series, id, user);
+                // anime libraries (Shokofin) have no TMDB ids: fall back to the anime mapping
+                var anime = type == "movie" ? animeIds?.ByTmdbMovie(id) : animeIds?.ByTmdbTv(id, null);
+                var inLibrary = FindByTmdb(type == "movie" ? BaseItemKind.Movie : BaseItemKind.Series, id, user)
+                    ?? (anime is null ? null : FindAnime(anime.AniList, animeIds, user));
                 results.Add(new ManualSearchResult(
                     string.Create(CultureInfo.InvariantCulture, $"tmdb:{type}:{id}"),
                     year is null ? title : $"{title} ({year})",
@@ -162,7 +168,9 @@ public partial class WatchOrderService
             var (order, lines) = BuildManual(manual, user, animeIds);
             if (lines.Any(l => l.Item is not null && (lineage.Contains(l.Item.Id) || Lineage(l.Item).Contains(item.Id))))
             {
-                orders.Add(order);
+                // unparseable lines only matter in the editor's preview
+                var valid = order.Entries.Where((_, i) => lines[i].Error != InvalidLine).ToList();
+                orders.Add(order with { Entries = valid });
             }
         }
 
