@@ -38,7 +38,11 @@ public partial class FillerList
     public async Task<(string Show, IReadOnlyList<FillerEpisode> Episodes)?> FindAsync(IEnumerable<string?> titles, CancellationToken cancellationToken)
     {
         var index = await CachedAsync("index", async () => ParseIndex(await GetAsync("/shows", cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
-        var wanted = titles.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => Normalize(t!)).ToHashSet();
+        // libraries often disambiguate remakes as "Black Clover (2017)"; the site does not
+        var wanted = titles.Where(t => !string.IsNullOrWhiteSpace(t))
+            .SelectMany(t => new[] { t!, TrailingYear().Replace(t!, string.Empty) })
+            .Select(Normalize)
+            .ToHashSet();
         var show = index.FirstOrDefault(s => s.Names.Any(wanted.Contains));
         if (show.Slug is null)
         {
@@ -117,6 +121,9 @@ public partial class FillerList
 
     [GeneratedRegex(@"<tr class=""(?<type>[a-z_/]+) (?:odd|even)""[^>]*>\s*<td class=""Number"">(?<n>\d+)</td>\s*<td class=""Title"">\s*<a[^>]*>(?<title>[^<]*)</a>")]
     private static partial Regex EpisodeRow();
+
+    [GeneratedRegex(@"\s*\(\d{4}\)\s*$")]
+    private static partial Regex TrailingYear();
 
     [GeneratedRegex("([aeiou])\\1")]
     private static partial Regex LongVowel();

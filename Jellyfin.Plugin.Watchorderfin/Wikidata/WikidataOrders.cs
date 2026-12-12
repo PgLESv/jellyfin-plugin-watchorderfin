@@ -84,8 +84,9 @@ public partial class WikidataOrders
                 Ordinal: decimal.TryParse(Value(b, "ord"), NumberStyles.Number, CultureInfo.InvariantCulture, out var o) ? o : (decimal?)null,
                 Date: Value(b, "d")))
 
-            // undated, unnumbered entries are announced titles that do not exist yet
-            .Where(r => (r.Movie ?? r.Tv) is not null && (r.Ordinal is not null || !string.IsNullOrEmpty(r.Date)))
+            // undated, unnumbered or future entries are announced titles that do not exist yet
+            .Where(r => (r.Movie ?? r.Tv) is not null && (r.Ordinal is not null || !string.IsNullOrEmpty(r.Date))
+                && string.CompareOrdinal(r.Date, DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) <= 0)
             .GroupBy(r => r.Series)
             .Select(g => g
                 .OrderBy(r => r.Ordinal ?? decimal.MaxValue)

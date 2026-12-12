@@ -66,7 +66,7 @@ public class SourcesTests
               {{(ord.Length > 0 ? $", \"ord\": {{ \"value\": \"{ord}\" }}" : string.Empty)}}
               {{(date.Length > 0 ? $", \"d\": {{ \"value\": \"{date}\" }}" : string.Empty)}} }
             """;
-        var json = Json($$"""{ "results": { "bindings": [ {{Row("Q2", "1724", "2", "2008-06-13")}}, {{Row("Q192724", "1726", "1", "2008-04-30")}}, {{Row("Q9", "1715017", "", "")}} ] } }""");
+        var json = Json($$"""{ "results": { "bindings": [ {{Row("Q2", "1724", "2", "2008-06-13")}}, {{Row("Q192724", "1726", "1", "2008-04-30")}}, {{Row("Q9", "1715017", "", "")}}, {{Row("Q10", "1003598", "40", "2999-12-17")}} ] } }""");
 
         var order = Assert.Single(WikidataOrders.Parse(json));
         Assert.Equal("Wikidata: MCU", order.Name);
