@@ -68,5 +68,19 @@ public class AnimeTests
         Assert.Equal(16498, lookup.ByTmdbTv(1429, null)?.AniList);
         Assert.Null(lookup.ByAniDb(1)); // no AniList id: skipped
         Assert.Null(lookup.ByAniList(21096)?.TmdbTv);
+        Assert.False(lookup.ByAniList(16498)?.TmdbSeasonUncertain);
+    }
+
+    [Fact]
+    public void IdMap_FlagsOneTmdbSeasonForSeveralTvdbSeasons()
+    {
+        // the mapping lists every Oshi no Ko season as TMDB season 1
+        var lookup = AnimeIdMap.Parse(Encoding.UTF8.GetBytes("""
+            [ { "anilist_id": 150672, "themoviedb_id": { "tv": 203737 }, "season": { "tvdb": 1, "tmdb": 1 } },
+              { "anilist_id": 166531, "themoviedb_id": { "tv": 203737 }, "season": { "tvdb": 2, "tmdb": 1 } } ]
+            """));
+
+        Assert.True(lookup.ByAniList(166531)?.TmdbSeasonUncertain);
+        Assert.Equal(1, lookup.ByAniList(166531)?.TmdbSeason); // still used to match the library
     }
 }

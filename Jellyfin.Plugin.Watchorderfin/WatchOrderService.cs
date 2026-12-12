@@ -335,7 +335,7 @@ public partial class WatchOrderService
     // shortcut: an anime whose mapping has a TMDB series but no season is not offered, to avoid requesting every season
     private static SeerrRequest? AnimeRequest(AnimeIds? ids)
         => ids?.TmdbMovie is int movie ? SeerrRequest.Create("movie", movie)
-            : ids?.TmdbTv is int tv && ids.TmdbSeason is int season ? SeerrRequest.Create("tv", tv, season)
+            : ids?.TmdbTv is int tv && ids.TmdbSeason is int season && !ids.TmdbSeasonUncertain ? SeerrRequest.Create("tv", tv, season)
             : null;
 
     private BaseItem? FindByTmdb(BaseItemKind kind, int tmdbId, User user)

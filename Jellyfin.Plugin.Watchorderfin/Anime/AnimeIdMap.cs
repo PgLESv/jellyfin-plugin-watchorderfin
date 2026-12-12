@@ -99,6 +99,7 @@ public sealed class AnimeIdMap : IDisposable
     {
         using var doc = JsonDocument.Parse(json);
         var all = new List<AnimeIds>();
+        var tvdbSeasons = new Dictionary<(int Tv, int Season), HashSet<int>>();
         foreach (var e in doc.RootElement.EnumerateArray())
         {
             if (Int(e, "anilist_id") is not int aniList)
@@ -116,12 +117,25 @@ public sealed class AnimeIdMap : IDisposable
             if (e.TryGetProperty("season", out var s) && s.ValueKind == JsonValueKind.Object)
             {
                 season = Int(s, "tmdb");
+                if (tv is int t && season is int sn && Int(s, "tvdb") is int tvdb)
+                {
+                    if (!tvdbSeasons.TryGetValue((t, sn), out var set))
+                    {
+                        tvdbSeasons[(t, sn)] = set = [];
+                    }
+
+                    set.Add(tvdb);
+                }
             }
 
             all.Add(new AnimeIds(aniList, Int(e, "anidb_id"), tv, movie, season));
         }
 
-        return new Lookup(all);
+        // several TVDB seasons mapped to one TMDB season usually means a stale TMDB season (e.g. every Oshi no Ko
+        // season listed as TMDB season 1): keep it for matching, but flag it so nobody requests the wrong season
+        return new Lookup(all.Select(a => a.TmdbTv is int t && a.TmdbSeason is int sn && tvdbSeasons.GetValueOrDefault((t, sn))?.Count > 1
+            ? a with { TmdbSeasonUncertain = true }
+            : a).ToList());
     }
 
     private static int? Int(JsonElement e, string name)
