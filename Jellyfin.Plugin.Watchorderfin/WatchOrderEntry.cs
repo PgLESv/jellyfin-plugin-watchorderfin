@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Jellyfin.Plugin.Watchorderfin;
 
 /// <summary>
@@ -39,6 +41,11 @@ public sealed class WatchOrderEntry
     /// Gets or sets the heading the entry is listed under (e.g. a story arc).
     /// </summary>
     public string? Group { get; set; }
+
+    /// <summary>
+    /// Gets or sets AniList ids this entry is related to, closest first (parent, prequel, sequel...). Not sent to the client.
+    /// </summary>
+    internal IReadOnlyList<int> RelatedAniListIds { get; set; } = [];
 
     /// <summary>
     /// Gets or sets the Jellyfin item id, or null when the item is not in the library.

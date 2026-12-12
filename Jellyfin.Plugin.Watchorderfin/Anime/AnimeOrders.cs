@@ -18,6 +18,8 @@ internal static class AnimeOrders
     // relations that stay inside one story; SPIN_OFF/CHARACTER/OTHER would pull in crossovers and whole universes
     private static readonly HashSet<string> _followed = ["PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY"];
 
+    private static readonly string?[] _relatedRank = ["PARENT", "PREQUEL", "SEQUEL", "SIDE_STORY"];
+
     private static readonly Dictionary<string, string> _formats = new()
     {
         ["TV"] = "TV",
@@ -76,11 +78,27 @@ internal static class AnimeOrders
         var entries = found.Values
             .OrderBy(StartKey)
             .ThenBy(m => m.GetProperty("id").GetInt32())
-            .Select(m => new WatchOrderEntry { Kind = "anime", AniListId = m.GetProperty("id").GetInt32(), Title = Title(m) })
+            .Select(m => new WatchOrderEntry
+            {
+                Kind = "anime",
+                AniListId = m.GetProperty("id").GetInt32(),
+                Title = Title(m),
+                RelatedAniListIds = Related(m),
+            })
             .ToList();
         var name = found.TryGetValue(startId, out var start) ? Name(start) : string.Empty;
         return new WatchOrder("anilist-" + startId.ToString(CultureInfo.InvariantCulture), $"Ordem de lançamento: {name}", "AniList relations", entries);
     }
+
+    // closest relation first: an OVA's parent is the best place to look for it in the library
+    private static int[] Related(JsonElement media)
+        => media.GetProperty("relations").GetProperty("edges").EnumerateArray()
+            .Where(e => e.GetProperty("node").GetProperty("type").GetString() == "ANIME")
+            .Select(e => (Rank: Array.IndexOf(_relatedRank, e.GetProperty("relationType").GetString()), Id: e.GetProperty("node").GetProperty("id").GetInt32()))
+            .Where(r => r.Rank >= 0)
+            .OrderBy(r => r.Rank)
+            .Select(r => r.Id)
+            .ToArray();
 
     // yyyymmdd; unknown parts sort last inside their year, unknown year sorts last overall
     private static int StartKey(JsonElement media)

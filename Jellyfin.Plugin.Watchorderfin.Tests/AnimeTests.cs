@@ -42,6 +42,8 @@ public class AnimeTests
         Assert.Equal("S1 (TV, 2013)", order.Entries[0].Title);
         Assert.Equal("Ordem de lançamento: S2", order.Name);
         Assert.Equal(3, calls); // one fetch per graph level
+        Assert.Equal([1], order.Entries.Single(e => e.AniListId == 4).RelatedAniListIds); // OVA: parent first
+        Assert.Equal([1, 3], order.Entries.Single(e => e.AniListId == 2).RelatedAniListIds); // prequel before sequel
     }
 
     [Fact]

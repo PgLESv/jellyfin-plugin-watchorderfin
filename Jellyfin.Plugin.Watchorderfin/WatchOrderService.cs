@@ -28,6 +28,7 @@ public class WatchOrderService
     // provider ids set by Shokofin (AniDB) and the AniList metadata plugin
     private const string AniDbProvider = "AniDB";
     private const string AniListProvider = "AniList";
+    private const string ShokoSeriesProvider = "Shoko Series";
 
     private readonly TmdbClient _tmdb;
     private readonly AniListClient _aniList;
@@ -235,6 +236,41 @@ public class WatchOrderService
         return null;
     }
 
+    /// <summary>
+    /// Finds where the specials of a library anime live: with Shokofin, its first special episode
+    /// (matched by Shoko series id); otherwise the series' Specials season.
+    /// </summary>
+    private BaseItem? FindSpecials(BaseItem anime, User user)
+    {
+        var series = anime as Series ?? (anime as Season)?.Series;
+        if (series is null)
+        {
+            return null;
+        }
+
+        var shokoSeries = anime.GetProviderId(ShokoSeriesProvider);
+        if (!string.IsNullOrEmpty(shokoSeries))
+        {
+            return _library.GetItemList(new InternalItemsQuery(user)
+            {
+                IncludeItemTypes = [BaseItemKind.Episode],
+                AncestorIds = [series.Id],
+                ParentIndexNumber = 0,
+                Recursive = true,
+            })
+            .Where(ep => ep.GetProviderId(ShokoSeriesProvider) == shokoSeries)
+            .MinBy(ep => ep.IndexNumber ?? int.MaxValue);
+        }
+
+        // shortcut: without Shokofin we cannot tell which special is the OVA, so link the Specials season
+        return _library.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = [BaseItemKind.Season],
+            ParentId = series.Id,
+            IndexNumber = 0,
+        }) is [var specials, ..] ? specials : null;
+    }
+
     private void Resolve(WatchOrder order, User user, AnimeIdMap.Lookup? animeIds)
     {
         // episodes of the same series are loaded once, keyed by (season, episode)
@@ -243,7 +279,20 @@ public class WatchOrderService
         {
             if (entry.AniListId is int aniListId)
             {
-                entry.JellyfinId = FindAnime(aniListId, animeIds, user)?.Id.ToString("N", CultureInfo.InvariantCulture);
+                var found = FindAnime(aniListId, animeIds, user);
+
+                // AniList lists many OVAs/specials as their own anime; AniDB (and so Shokofin) files them
+                // as specials of a related anime, so look in that anime's specials
+                if (found is null && animeIds?.ByAniList(aniListId)?.AniDb is null)
+                {
+                    found = entry.RelatedAniListIds
+                        .Select(related => FindAnime(related, animeIds, user))
+                        .Where(related => related is not null)
+                        .Select(related => FindSpecials(related!, user))
+                        .FirstOrDefault(special => special is not null);
+                }
+
+                entry.JellyfinId = found?.Id.ToString("N", CultureInfo.InvariantCulture);
                 continue;
             }
 
