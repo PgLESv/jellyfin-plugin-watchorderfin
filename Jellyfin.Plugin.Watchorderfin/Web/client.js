@@ -67,6 +67,32 @@
         return node;
     }
 
+    const SEERR_STATUS = { 2: 'Pendente', 3: 'Processando', 4: 'Parcialmente disponível', 5: 'Disponível no Seerr' };
+
+    // fills in Seerr's status after the list is shown, so a slow Seerr never delays the dialog
+    async function showStatuses(buttons) {
+        if (!buttons.length) return;
+        try {
+            const statuses = await window.ApiClient.ajax({
+                type: 'POST',
+                url: window.ApiClient.getUrl('WatchOrder/Request/Status'),
+                data: JSON.stringify(buttons.slice(0, 50).map((b) => b.request)),
+                contentType: 'application/json',
+                dataType: 'json',
+            });
+            statuses.forEach((status, i) => {
+                const label = SEERR_STATUS[status];
+                if (!label) return;
+                const btn = buttons[i].button;
+                btn.textContent = label;
+                btn.title = label;
+                btn.disabled = true;
+            });
+        } catch (e) {
+            // status is a nicety: the Solicitar buttons still work
+        }
+    }
+
     function openModal(itemId, orders, admin) {
         const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
         const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -76,6 +102,7 @@
 
         function render(order) {
             list.replaceChildren();
+            const requestButtons = [];
             let group = null;
             order.Entries.forEach((entry, i) => {
                 if (entry.Group && entry.Group !== group) {
@@ -114,6 +141,7 @@
                             ask.disabled = false;
                         }
                     });
+                    requestButtons.push({ button: ask, request: entry.Request });
                     list.append(el('div', { className: 'wof-entry wof-row' }, [
                         el('span', { className: 'wof-missing', textContent: label + ' (não está na biblioteca)' }),
                         ask,
@@ -122,6 +150,7 @@
                     list.append(el('div', { className: 'wof-entry wof-missing', textContent: label + ' (não está na biblioteca)' }));
                 }
             });
+            showStatuses(requestButtons);
         }
 
         let current = orders[0];

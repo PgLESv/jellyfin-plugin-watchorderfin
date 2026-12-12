@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -14,6 +15,10 @@ namespace Jellyfin.Plugin.Watchorderfin.Seerr;
 /// </summary>
 public class SeerrClient
 {
+    private static readonly TimeSpan _statusTtl = TimeSpan.FromMinutes(2);
+
+    // shortcut: unbounded in-memory cache of Seerr media details; fine for one household's watch orders
+    private readonly ConcurrentDictionary<string, (DateTime Expires, JsonElement? MediaInfo)> _status = new();
     private readonly IHttpClientFactory _httpClientFactory;
 
     /// <summary>
@@ -70,6 +75,7 @@ public class SeerrClient
                 ? new { mediaType = "tv", mediaId = request.TmdbId, seasons, userId = seerrUser.GetProperty("id").GetInt32() }
                 : new { mediaType = "movie", mediaId = request.TmdbId, userId = seerrUser.GetProperty("id").GetInt32() };
             using var response = await SendAsync(client, HttpMethod.Post, baseUrl + "api/v1/request", body, cancellationToken).ConfigureAwait(false);
+            _status.TryRemove(baseUrl + "api/v1/" + request.MediaType + "/" + request.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture), out _);
             return response.StatusCode switch
             {
                 HttpStatusCode.Created => (true, "Solicitado"),
@@ -86,6 +92,69 @@ public class SeerrClient
         {
             return (false, "O Seerr não respondeu a tempo.");
         }
+    }
+
+    /// <summary>
+    /// Gets what Seerr knows about a movie or season: pending, processing, available...
+    /// </summary>
+    /// <param name="request">The movie or season.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Seerr's media status (2 pending, 3 processing, 4 partially available, 5 available), or null when unknown or not requested.</returns>
+    public async Task<int?> GetStatusAsync(SeerrRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var baseUrl = BaseUrl();
+        if (baseUrl is null || !Enabled)
+        {
+            return null;
+        }
+
+        var url = baseUrl + "api/v1/" + (request.MediaType == "tv" ? "tv/" : "movie/") + request.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!_status.TryGetValue(url, out var hit) || hit.Expires < DateTime.UtcNow)
+        {
+            JsonElement? info = null;
+            try
+            {
+                using var response = await SendAsync(_httpClientFactory.CreateClient(), HttpMethod.Get, url, null, cancellationToken).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode)
+                {
+                    var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken).ConfigureAwait(false);
+                    info = json.TryGetProperty("mediaInfo", out var m) && m.ValueKind == JsonValueKind.Object ? m.Clone() : null;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                return null; // not cached: try again on the next view
+            }
+
+            hit = (DateTime.UtcNow + _statusTtl, info);
+            _status[url] = hit;
+        }
+
+        return hit.MediaInfo is not JsonElement media ? null : MediaStatus(media, request.Season);
+    }
+
+    /// <summary>
+    /// Reads a status from Seerr's mediaInfo: the media's own, or one season's.
+    /// </summary>
+    /// <param name="mediaInfo">The mediaInfo object of a Seerr movie or tv answer.</param>
+    /// <param name="season">The season, or null for the whole media.</param>
+    /// <returns>The status, or null when not requested.</returns>
+    internal static int? MediaStatus(JsonElement mediaInfo, int? season)
+    {
+        int? status = mediaInfo.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt32() : null;
+        if (season is int number)
+        {
+            status = mediaInfo.TryGetProperty("seasons", out var seasons) && seasons.ValueKind == JsonValueKind.Array
+                ? seasons.EnumerateArray()
+                    .Where(x => x.TryGetProperty("seasonNumber", out var n) && n.ValueKind == JsonValueKind.Number && n.GetInt32() == number)
+                    .Select(x => x.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Number ? st.GetInt32() : (int?)null)
+                    .FirstOrDefault()
+                : null;
+        }
+
+        // 1 is Seerr's "unknown" (never requested); above 5 are blacklisted/deleted
+        return status is >= 2 and <= 5 ? status : null;
     }
 
     private static string? BaseUrl()

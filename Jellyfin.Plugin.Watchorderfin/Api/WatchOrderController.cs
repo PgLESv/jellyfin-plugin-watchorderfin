@@ -173,6 +173,33 @@ public class WatchOrderController : ControllerBase
         return Ok(new { Ok = ok, Message = message });
     }
 
+    /// <summary>
+    /// Gets Seerr's status for missing entries, in the order given.
+    /// </summary>
+    /// <param name="requests">The entries' requests (at most 50).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>One status per request: 2 pending, 3 processing, 4 partially available, 5 available, or null.</returns>
+    [HttpPost("Request/Status")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IReadOnlyList<int?>>> RequestStatus([FromBody] SeerrRequest[] requests, CancellationToken cancellationToken)
+    {
+        if (requests is null || requests.Length > 50 || requests.Any(r => r is null || r.MediaType is not ("movie" or "tv") || r.TmdbId <= 0))
+        {
+            return BadRequest();
+        }
+
+        // sequential on purpose: entries of one series share a cached Seerr answer
+        var statuses = new List<int?>();
+        foreach (var request in requests)
+        {
+            statuses.Add(await _seerr.GetStatusAsync(request, cancellationToken).ConfigureAwait(false));
+        }
+
+        return statuses;
+    }
+
     private Jellyfin.Database.Implementations.Entities.User? CurrentUser()
     {
         var userId = User.Claims.FirstOrDefault(c => c.Type == UserIdClaim)?.Value;
