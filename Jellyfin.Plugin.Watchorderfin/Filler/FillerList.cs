@@ -19,15 +19,21 @@ public partial class FillerList
     private const string Site = "https://www.animefillerlist.com";
     private static readonly TimeSpan _cacheTtl = TimeSpan.FromDays(7);
 
-    // shortcut: in-memory cache of the show index and pages; HTML scraping breaks if the site changes its markup
+    // parsed pages in memory; the raw HTML also goes to the disk cache so restarts do not refetch the site
     private readonly ConcurrentDictionary<string, (DateTime Expires, object Value)> _cache = new();
+    private readonly DiskCache _disk;
     private readonly IHttpClientFactory _httpClientFactory;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FillerList"/> class.
     /// </summary>
     /// <param name="httpClientFactory">HTTP client factory.</param>
-    public FillerList(IHttpClientFactory httpClientFactory) => _httpClientFactory = httpClientFactory;
+    /// <param name="disk">Disk cache.</param>
+    public FillerList(IHttpClientFactory httpClientFactory, DiskCache disk)
+    {
+        _httpClientFactory = httpClientFactory;
+        _disk = disk;
+    }
 
     /// <summary>
     /// Finds the show matching one of the titles and returns its episode list.
@@ -106,11 +112,18 @@ public partial class FillerList
 
     private async Task<string> GetAsync(string path, CancellationToken cancellationToken)
     {
+        if (_disk.Get("filler:" + path) is string cached)
+        {
+            return cached;
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Get, Site + path);
         request.Headers.Add("User-Agent", "Watchorderfin-Jellyfin-plugin/1.0");
         using var response = await _httpClientFactory.CreateClient().SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        _disk.Set("filler:" + path, html, _cacheTtl);
+        return html;
     }
 
     [GeneratedRegex(@"<a href=""/shows/(?<slug>[^""/]+)"">(?<name>[^<]+)</a>")]

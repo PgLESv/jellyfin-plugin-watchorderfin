@@ -36,7 +36,7 @@ public sealed class AniListClient : IDisposable
     private static readonly TimeSpan _minInterval = TimeSpan.FromSeconds(2.1);
 
     // shortcut: unbounded in-memory cache, lost on restart; move to disk if restarts make us hit the rate limit
-    private readonly ConcurrentDictionary<int, (DateTime Expires, JsonElement Media)> _cache = new();
+    private readonly DiskCache _cache;
     private readonly SemaphoreSlim _throttle = new(1, 1);
     private readonly IHttpClientFactory _httpClientFactory;
     private DateTime _nextRequest = DateTime.MinValue;
@@ -45,8 +45,10 @@ public sealed class AniListClient : IDisposable
     /// Initializes a new instance of the <see cref="AniListClient"/> class.
     /// </summary>
     /// <param name="httpClientFactory">HTTP client factory.</param>
-    public AniListClient(IHttpClientFactory httpClientFactory)
+    /// <param name="cache">Disk cache: survives restarts, so a restart does not hit the rate limit.</param>
+    public AniListClient(IHttpClientFactory httpClientFactory, DiskCache cache)
     {
+        _cache = cache;
         _httpClientFactory = httpClientFactory;
     }
 
@@ -63,9 +65,10 @@ public sealed class AniListClient : IDisposable
         var missing = new List<int>();
         foreach (var id in ids)
         {
-            if (_cache.TryGetValue(id, out var hit) && hit.Expires > now)
+            if (_cache.Get(CacheKey(id)) is string hit)
             {
-                result.Add(hit.Media);
+                using var doc = JsonDocument.Parse(hit);
+                result.Add(doc.RootElement.Clone());
             }
             else
             {
@@ -80,13 +83,15 @@ public sealed class AniListClient : IDisposable
             foreach (var media in doc.RootElement.GetProperty("data").GetProperty("Page").GetProperty("media").EnumerateArray())
             {
                 var clone = media.Clone();
-                _cache[clone.GetProperty("id").GetInt32()] = (now + _cacheTtl, clone);
+                _cache.Set(CacheKey(clone.GetProperty("id").GetInt32()), clone.GetRawText(), _cacheTtl);
                 result.Add(clone);
             }
         }
 
         return result;
     }
+
+    private static string CacheKey(int id) => "anilist:" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Searches anime by title.

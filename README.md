@@ -28,6 +28,7 @@ Sem o File Transformation, carregue `/WatchOrder/client.js` com outro injetor, c
 | Endereço e chave do Seerr | não | Botão **Solicitar** para o que falta, com o status do pedido. |
 | Client ID do Trakt | não | Importar listas do Trakt no editor. |
 | Chave da API do MDBList | não | Importar listas do MDBList no editor. |
+| Fontes | — | Uma caixa por fonte automática. Todas vêm ligadas, menos o **Sem filler**, porque ele lê o HTML do AnimeFillerList. |
 | URL das ordens curadas | não | Por padrão, [`curated/orders.json`](curated/orders.json) deste repositório. Deixe vazio para desligar. |
 
 ## De onde vêm as ordens
@@ -131,8 +132,8 @@ O plano original do projeto e as fontes avaliadas estão em [ESBOCO.md](ESBOCO.m
 
 - **Botão:** depende da estrutura do jellyfin-web, que não é uma API oficial. Uma mudança no jellyfin-web pode esconder
   o botão.
-- **Cache:** as respostas do TMDB, do AniList, do Wikidata e do Seerr ficam só em memória e se perdem ao reiniciar.
-  Por isso, a primeira abertura depois de um reinício pode levar alguns segundos.
+- **Cache:** as respostas do TMDB (24 h), do AniList, do Wikidata e do AnimeFillerList (7 dias) ficam em
+  `<pasta de dados do plugin>/cache` e sobrevivem a um reinício. O status do Seerr fica só em memória, por 2 minutos.
 - **Sem filler:** conta os episódios da biblioteca em ordem absoluta, assumindo um episódio por arquivo. O nome da série
   no Jellyfin precisa bater com o do site.
 - **anime-offline-database:** não informa o tipo de relação, então o plugin só segue títulos com a mesma primeira

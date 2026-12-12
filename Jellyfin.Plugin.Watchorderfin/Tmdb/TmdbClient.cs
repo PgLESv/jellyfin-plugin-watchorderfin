@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -16,8 +15,7 @@ public class TmdbClient
 {
     private static readonly TimeSpan _cacheTtl = TimeSpan.FromHours(24);
 
-    // shortcut: unbounded in-memory cache, lost on restart; move to a disk cache when manual/curated orders land
-    private readonly ConcurrentDictionary<string, (DateTime Expires, string Json)> _cache = new();
+    private readonly DiskCache _cache;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IServerConfigurationManager _serverConfig;
 
@@ -26,8 +24,10 @@ public class TmdbClient
     /// </summary>
     /// <param name="httpClientFactory">HTTP client factory.</param>
     /// <param name="serverConfig">Server configuration, for the metadata language.</param>
-    public TmdbClient(IHttpClientFactory httpClientFactory, IServerConfigurationManager serverConfig)
+    /// <param name="cache">Disk cache.</param>
+    public TmdbClient(IHttpClientFactory httpClientFactory, IServerConfigurationManager serverConfig, DiskCache cache)
     {
+        _cache = cache;
         _httpClientFactory = httpClientFactory;
         _serverConfig = serverConfig;
     }
@@ -52,9 +52,10 @@ public class TmdbClient
             : $"{cfg.PreferredMetadataLanguage}-{cfg.MetadataCountryCode}";
         var url = $"https://api.themoviedb.org/3/{path}{(path.Contains('?', StringComparison.Ordinal) ? '&' : '?')}language={Uri.EscapeDataString(language ?? "en")}";
 
-        if (_cache.TryGetValue(url, out var hit) && hit.Expires > DateTime.UtcNow)
+        // the key is the URL without the API key, so changing the key keeps the cache
+        if (_cache.Get(url) is string hit)
         {
-            return Parse(hit.Json);
+            return Parse(hit);
         }
 
         // a v4 read access token is a JWT (has dots); a v3 key is a plain hex string
@@ -72,7 +73,7 @@ public class TmdbClient
 
         response.EnsureSuccessStatusCode();
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        _cache[url] = (DateTime.UtcNow + _cacheTtl, json);
+        _cache.Set(url, json, _cacheTtl);
         return Parse(json);
     }
 

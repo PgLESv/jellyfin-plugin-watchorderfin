@@ -79,8 +79,9 @@ public partial class WatchOrderService
     public async Task<IReadOnlyList<WatchOrder>> GetOrdersAsync(BaseItem item, User user, CancellationToken cancellationToken)
     {
         var orders = new List<WatchOrder>();
+        var config = Plugin.Instance?.Configuration ?? new Configuration.PluginConfiguration();
         var animeIds = await _animeIds.GetAsync(cancellationToken).ConfigureAwait(false);
-        if (animeIds is not null && FindAniListId(item, animeIds) is int aniListId)
+        if (config.EnableAniList && animeIds is not null && FindAniListId(item, animeIds) is int aniListId)
         {
             try
             {
@@ -99,7 +100,7 @@ public partial class WatchOrderService
 
         switch (item)
         {
-            case Movie or BoxSet:
+            case Movie or BoxSet when config.EnableTmdbCollections:
                 var collection = await GetCollectionAsync(item, cancellationToken).ConfigureAwait(false);
                 if (collection is not null)
                 {
@@ -107,7 +108,7 @@ public partial class WatchOrderService
                 }
 
                 break;
-            case Series or Season or Episode:
+            case Series or Season or Episode when config.EnableTmdbEpisodeGroups:
                 var series = item as Series ?? (item as Season)?.Series ?? ((Episode)item).Series;
                 if (series is not null && TryTmdbId(series, out var seriesId))
                 {
@@ -117,13 +118,20 @@ public partial class WatchOrderService
                 break;
         }
 
-        await AddWikidataAsync(item, orders, cancellationToken).ConfigureAwait(false);
+        if (config.EnableWikidata)
+        {
+            await AddWikidataAsync(item, orders, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var order in orders)
         {
             Resolve(order, user, animeIds);
         }
 
-        await AddFillerAsync(item, user, orders, cancellationToken).ConfigureAwait(false);
+        if (config.EnableFillerList)
+        {
+            await AddFillerAsync(item, user, orders, cancellationToken).ConfigureAwait(false);
+        }
 
         // admin-written orders come first: they exist because the automatic ones were not enough
         var curated = await _curated.GetAsync(cancellationToken).ConfigureAwait(false);

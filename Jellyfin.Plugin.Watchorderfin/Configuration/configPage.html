@@ -71,6 +71,42 @@
                         <input id="CuratedUrl" name="CuratedUrl" type="url" is="emby-input" autocomplete="off" />
                         <div class="fieldDescription">Arquivo JSON com ordens prontas (cronológicas, crossovers), baixado uma vez por dia. Deixe vazio para desligar.</div>
                     </div>
+                    <h3>Fontes</h3>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableTmdbCollections" type="checkbox" is="emby-checkbox" />
+                            <span>Coleções do TMDB</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">ordem de lançamento das franquias de filmes</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableTmdbEpisodeGroups" type="checkbox" is="emby-checkbox" />
+                            <span>Episode groups do TMDB</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">ordens alternativas de episódios (absoluta, DVD, arcos)</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableAniList" type="checkbox" is="emby-checkbox" />
+                            <span>Anime (AniList, Kitsu, Jikan, anime-offline-database)</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">ordem de lançamento da franquia</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableWikidata" type="checkbox" is="emby-checkbox" />
+                            <span>Wikidata</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">franquias que misturam filmes e séries, como o MCU</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableFillerList" type="checkbox" is="emby-checkbox" />
+                            <span>Sem filler (AnimeFillerList)</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">lê o HTML do site, que não tem API; pode quebrar se o site mudar</div>
+                    </div>
                     <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Salvar</span></button>
                 </form>
 
@@ -484,6 +520,11 @@
                         $('#SeerrUrl').value = config.SeerrUrl || '';
                         $('#SeerrApiKey').value = config.SeerrApiKey || '';
                         $('#CuratedUrl').value = config.CuratedUrl || '';
+                        $('#EnableTmdbCollections').checked = config.EnableTmdbCollections;
+                        $('#EnableTmdbEpisodeGroups').checked = config.EnableTmdbEpisodeGroups;
+                        $('#EnableAniList').checked = config.EnableAniList;
+                        $('#EnableWikidata').checked = config.EnableWikidata;
+                        $('#EnableFillerList').checked = config.EnableFillerList;
                         $('#TraktClientId').value = config.TraktClientId || '';
                         $('#MdbListApiKey').value = config.MdbListApiKey || '';
                         Dashboard.hideLoadingMsg();
@@ -501,6 +542,11 @@
                         config.SeerrUrl = $('#SeerrUrl').value.trim();
                         config.SeerrApiKey = $('#SeerrApiKey').value.trim();
                         config.CuratedUrl = $('#CuratedUrl').value.trim();
+                        config.EnableTmdbCollections = $('#EnableTmdbCollections').checked;
+                        config.EnableTmdbEpisodeGroups = $('#EnableTmdbEpisodeGroups').checked;
+                        config.EnableAniList = $('#EnableAniList').checked;
+                        config.EnableWikidata = $('#EnableWikidata').checked;
+                        config.EnableFillerList = $('#EnableFillerList').checked;
                         config.TraktClientId = $('#TraktClientId').value.trim();
                         config.MdbListApiKey = $('#MdbListApiKey').value.trim();
                         return ApiClient.updatePluginConfiguration(pluginUniqueId, config);

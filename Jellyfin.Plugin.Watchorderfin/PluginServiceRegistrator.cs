@@ -19,6 +19,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     /// <inheritdoc />
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
+        serviceCollection.AddSingleton<DiskCache>();
         serviceCollection.AddSingleton<TmdbClient>();
         serviceCollection.AddSingleton<AniListClient>();
         serviceCollection.AddSingleton<AnimeIdMap>();

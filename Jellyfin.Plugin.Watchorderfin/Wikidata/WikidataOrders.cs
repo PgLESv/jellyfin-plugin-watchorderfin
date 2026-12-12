@@ -20,15 +20,19 @@ public partial class WikidataOrders
 {
     private static readonly TimeSpan _cacheTtl = TimeSpan.FromDays(7);
 
-    // shortcut: in-memory cache, lost on restart; one SPARQL query per title a week is well within Wikidata's limits
-    private readonly ConcurrentDictionary<string, (DateTime Expires, IReadOnlyList<WatchOrder> Orders)> _cache = new();
+    private readonly DiskCache _cache;
     private readonly IHttpClientFactory _httpClientFactory;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WikidataOrders"/> class.
     /// </summary>
     /// <param name="httpClientFactory">HTTP client factory.</param>
-    public WikidataOrders(IHttpClientFactory httpClientFactory) => _httpClientFactory = httpClientFactory;
+    /// <param name="cache">Disk cache.</param>
+    public WikidataOrders(IHttpClientFactory httpClientFactory, DiskCache cache)
+    {
+        _httpClientFactory = httpClientFactory;
+        _cache = cache;
+    }
 
     /// <summary>
     /// Gets one order per series the title is part of, in series order (else release date).
@@ -39,10 +43,11 @@ public partial class WikidataOrders
     /// <returns>The orders; empty when Wikidata knows no series with two or more TMDB titles.</returns>
     public async Task<IReadOnlyList<WatchOrder>> GetAsync(string mediaType, int tmdbId, CancellationToken cancellationToken)
     {
-        var key = mediaType + tmdbId.ToString(CultureInfo.InvariantCulture);
-        if (_cache.TryGetValue(key, out var hit) && hit.Expires > DateTime.UtcNow)
+        var key = "wikidata:" + mediaType + ":" + tmdbId.ToString(CultureInfo.InvariantCulture);
+        if (_cache.Get(key) is string hit)
         {
-            return hit.Orders;
+            using var doc = JsonDocument.Parse(hit);
+            return Parse(doc.RootElement);
         }
 
         var property = mediaType == "tv" ? "P4983" : "P4947";
@@ -63,8 +68,10 @@ public partial class WikidataOrders
         request.Headers.Add("User-Agent", "Watchorderfin-Jellyfin-plugin/1.0");
         using var response = await _httpClientFactory.CreateClient().SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        var orders = Parse(await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken).ConfigureAwait(false));
-        _cache[key] = (DateTime.UtcNow + _cacheTtl, orders);
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        using var answer = JsonDocument.Parse(json);
+        var orders = Parse(answer.RootElement);
+        _cache.Set(key, json, _cacheTtl);
         return orders;
     }
 

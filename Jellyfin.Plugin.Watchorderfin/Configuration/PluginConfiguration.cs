@@ -40,6 +40,32 @@ public class PluginConfiguration : BasePluginConfiguration
     public string CuratedUrl { get; set; } = Curated.CuratedOrders.DefaultUrl;
 
     /// <summary>
+    /// Gets or sets a value indicating whether TMDB collections (movie franchises) are shown.
+    /// </summary>
+    public bool EnableTmdbCollections { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether TMDB episode groups (alternative episode orders) are shown.
+    /// </summary>
+    public bool EnableTmdbEpisodeGroups { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether anime release orders (AniList and its fallbacks) are shown.
+    /// </summary>
+    public bool EnableAniList { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether Wikidata series orders are shown.
+    /// </summary>
+    public bool EnableWikidata { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether no-filler orders scraped from AnimeFillerList are shown. Off by default:
+    /// the site has no API, so this reads its HTML.
+    /// </summary>
+    public bool EnableFillerList { get; set; }
+
+    /// <summary>
     /// Gets or sets the watch orders written by admins.
     /// </summary>
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "The config page posts JSON, which needs a setter.")]
