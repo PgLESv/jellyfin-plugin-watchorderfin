@@ -232,7 +232,7 @@ public partial class WatchOrderService
             case "tmdb-tv":
                 if (line.Episode is int episode && line.Season is int s)
                 {
-                    return LoadEpisodes(number, user).GetValueOrDefault((s, episode));
+                    return LoadEpisodes(number, user).GetValueOrDefault(EpisodeKey(s, episode));
                 }
 
                 var series = FindByTmdb(BaseItemKind.Series, number, user);

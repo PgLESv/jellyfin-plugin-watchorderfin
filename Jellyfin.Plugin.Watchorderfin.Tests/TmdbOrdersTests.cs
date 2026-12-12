@@ -38,13 +38,14 @@ public class TmdbOrdersTests
               { "name": "Arco 2", "order": 2, "episodes": [ { "season_number": 1, "episode_number": 9, "name": "C", "order": 0 } ] },
               { "name": "Arco 1", "order": 1, "episodes": [
                 { "season_number": 2, "episode_number": 1, "name": "B", "order": 1 },
-                { "season_number": 1, "episode_number": 1, "name": "A", "order": 0 } ] } ] }
+                { "season_number": 1, "episode_number": 1, "name": "A", "order": 0, "id": 9001 } ] } ] }
             """), 42);
 
         Assert.Equal("Arcos (Story arc)", order.Name);
         Assert.Equal(["S01E01 - A", "S02E01 - B", "S01E09 - C"], order.Entries.Select(e => e.Title));
         Assert.Equal(["Arco 1", "Arco 1", "Arco 2"], order.Entries.Select(e => e.Group));
         Assert.All(order.Entries, e => Assert.Equal(42, e.TmdbId));
+        Assert.Equal([9001, null, null], order.Entries.Select(e => e.TmdbEpisodeId)); // fallback when numbering differs
     }
 
     [Fact]

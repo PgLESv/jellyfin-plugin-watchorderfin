@@ -59,6 +59,18 @@ public sealed class WatchOrderEntry
     public string? Ref { get; set; }
 
     /// <summary>
+    /// Gets or sets TMDB's id of the episode, used when the library numbers it differently; not sent to the client.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? TmdbEpisodeId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user has watched the entry (a series or season: every regular episode); null when the
+    /// entry is not in the library.
+    /// </summary>
+    public bool? Played { get; set; }
+
+    /// <summary>
     /// Gets or sets what to ask Seerr for; set only for entries missing from the library when Seerr is configured.
     /// </summary>
     public SeerrRequest? Request { get; set; }

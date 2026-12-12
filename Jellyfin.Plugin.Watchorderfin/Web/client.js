@@ -105,6 +105,15 @@
             list.replaceChildren();
             const requestButtons = [];
             let group = null;
+            const href = (entry) => '#/details?id=' + entry.JellyfinId + '&serverId=' + window.ApiClient.serverId();
+            const next = order.Entries.find((e) => e.JellyfinId && e.Played === false);
+            let nextLink = null;
+            if (next) {
+                const started = order.Entries.some((e) => e.Played);
+                const go = el('a', { className: 'wof-btn wof-continue', href: href(next), textContent: (started ? 'Continuar: ' : 'Começar: ') + next.Title });
+                go.addEventListener('click', close);
+                list.append(go);
+            }
             order.Entries.forEach((entry, i) => {
                 if (entry.Group && entry.Group !== group) {
                     group = entry.Group;
@@ -113,11 +122,12 @@
                 const label = (i + 1) + '. ' + entry.Title;
                 if (entry.JellyfinId) {
                     const a = el('a', {
-                        className: 'wof-entry wof-have',
-                        href: '#/details?id=' + entry.JellyfinId + '&serverId=' + window.ApiClient.serverId(),
-                        textContent: label,
+                        className: 'wof-entry wof-have' + (entry.Played ? ' wof-played' : '') + (entry === next ? ' wof-next' : ''),
+                        href: href(entry),
+                        textContent: (entry.Played ? '✓ ' : '') + label + (entry === next ? '  — próximo' : ''),
                     });
                     a.addEventListener('click', close);
+                    if (entry === next) nextLink = a;
                     list.append(a);
                 } else if (entry.Request) {
                     const ask = el('button', { type: 'button', className: 'wof-btn wof-request', textContent: 'Solicitar' });
@@ -152,6 +162,8 @@
                 }
             });
             showStatuses(requestButtons);
+            // bring the next entry into view once the dialog is on screen
+            if (nextLink) requestAnimationFrame(() => nextLink.scrollIntoView({ block: 'center' }));
         }
 
         let current = orders[0];
@@ -261,7 +273,12 @@
             ]),
         ]);
         btn.dataset.itemId = id;
-        btn.addEventListener('click', () => openModal(id, orders, admin));
+        // ask again on every open: what the user watched changes, and the server keeps its own cache
+        btn.addEventListener('click', async () => {
+            cache.delete(id);
+            const fresh = await getOrders(id);
+            openModal(id, fresh.length ? fresh : orders, admin);
+        });
         return btn;
     }
 
@@ -295,6 +312,9 @@
 .wof-entry{display:block;padding:.35em .2em;border-bottom:1px solid #333;color:inherit;text-decoration:none}
 a.wof-entry:hover,a.wof-entry:focus{background:#00a4dc33}
 .wof-missing{opacity:.5}
+.wof-played{opacity:.6}
+.wof-next{background:#00a4dc22;border-left:3px solid #00a4dc;font-weight:bold}
+a.wof-continue{display:block;margin:.2em 0 .6em;text-align:center;text-decoration:none}
 .wof-admin{border-top:1px solid #444;margin-top:.8em;padding-top:.6em}
 .wof-admin-title{font-size:.8em;opacity:.6;margin-bottom:.4em}
 .wof-admin-row{display:flex;gap:.5em;flex-wrap:wrap;align-items:center;margin:.3em 0}

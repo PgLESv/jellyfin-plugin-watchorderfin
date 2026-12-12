@@ -71,6 +71,7 @@ internal static class TmdbOrders
                     TmdbId = seriesTmdbId,
                     Season = season,
                     Episode = number,
+                    TmdbEpisodeId = ep.TryGetProperty("id", out var epId) && epId.ValueKind == JsonValueKind.Number ? epId.GetInt32() : null,
                     Group = heading,
                     Title = string.Create(CultureInfo.InvariantCulture, $"S{season:00}E{number:00} - {Str(ep, "name")}"),
                 });

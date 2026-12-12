@@ -38,10 +38,14 @@ Sem o File Transformation, carregue `/WatchOrder/client.js` com outro injetor, c
 | **Ordens manuais** | Qualquer ordem, montada no editor do plugin | Aparecem primeiro. |
 | **Ordens curadas** | Ordens prontas: MCU e Star Wars em ordem cronológica, por enquanto | Arquivo JSON baixado uma vez por dia. |
 | **TMDB Collections** | Ordem de lançamento dos filmes de uma coleção | |
-| **TMDB Episode Groups** | Ordens alternativas de episódios: absoluta, DVD, arcos... | |
+| **TMDB Episode Groups** | Ordens alternativas de episódios: absoluta, DVD, arcos... | Se a numeração da biblioteca for outra, o episódio é procurado pelo ID dele no TMDB. |
 | **AniList** | Ordem de lançamento da franquia de anime, pelas relações prequel, sequel, parent e side story | Se o AniList falhar, usa o Kitsu, depois o Jikan e por último o anime-offline-database. |
 | **Wikidata** | Franquias pela propriedade "parte da série" (P179), inclusive misturando filmes e séries, como o MCU | Não aparece quando repete a coleção do TMDB. Títulos ainda não lançados ficam de fora. |
 | **AnimeFillerList** | Ordem **sem filler**: episódios canônicos e mistos | O site não tem API, então o plugin lê o HTML. Pode quebrar se o site mudar. |
+
+No modal, cada usuário vê o próprio progresso: ✓ no que já assistiu, a primeira entrada não vista marcada como
+**próximo** (a lista rola até ela) e um botão **Continuar** que leva direto a ela. Uma série ou temporada conta como vista
+quando todos os episódios regulares foram vistos; especiais não entram na conta.
 
 Para casar anime com a biblioteca, o plugin usa o mapeamento de IDs
 [Fribb/anime-lists](https://github.com/Fribb/anime-lists) (AniList, AniDB, MyAnimeList, Kitsu e TMDB). Ele é baixado

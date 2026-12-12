@@ -42,6 +42,7 @@ public partial class WatchOrderService
     private readonly WikidataOrders _wikidata;
     private readonly FillerList _filler;
     private readonly ILibraryManager _library;
+    private readonly IUserDataManager _userData;
     private readonly ILogger<WatchOrderService> _logger;
 
     /// <summary>
@@ -55,8 +56,9 @@ public partial class WatchOrderService
     /// <param name="wikidata">Wikidata series orders.</param>
     /// <param name="filler">AnimeFillerList scraper.</param>
     /// <param name="library">Library manager.</param>
+    /// <param name="userData">User data, for what was watched.</param>
     /// <param name="logger">Logger.</param>
-    public WatchOrderService(TmdbClient tmdb, AniListClient aniList, AnimeSources animeSources, AnimeIdMap animeIds, CuratedOrders curated, WikidataOrders wikidata, FillerList filler, ILibraryManager library, ILogger<WatchOrderService> logger)
+    public WatchOrderService(TmdbClient tmdb, AniListClient aniList, AnimeSources animeSources, AnimeIdMap animeIds, CuratedOrders curated, WikidataOrders wikidata, FillerList filler, ILibraryManager library, IUserDataManager userData, ILogger<WatchOrderService> logger)
     {
         _tmdb = tmdb;
         _aniList = aniList;
@@ -66,6 +68,7 @@ public partial class WatchOrderService
         _wikidata = wikidata;
         _filler = filler;
         _library = library;
+        _userData = userData;
         _logger = logger;
     }
 
@@ -144,7 +147,50 @@ public partial class WatchOrderService
             }
         }
 
+        SetPlayed(orders.SelectMany(o => o.Entries).ToList(), user);
         return orders;
+    }
+
+    private void SetPlayed(List<WatchOrderEntry> entries, User user)
+    {
+        var items = entries
+            .Where(e => e.JellyfinId is not null)
+            .Select(e => e.JellyfinId!)
+            .Distinct()
+            .Select(id => _library.GetItemById(Guid.Parse(id)))
+            .OfType<BaseItem>()
+            .ToDictionary(i => i.Id.ToString("N", CultureInfo.InvariantCulture));
+        var leaves = items.Values.Where(i => i is not (Series or Season)).ToList();
+        var data = leaves.Count == 0 ? [] : _userData.GetUserDataBatch(leaves, user);
+        var played = new Dictionary<string, bool>();
+        foreach (var (id, item) in items)
+        {
+            played[id] = item is Series or Season
+                ? AllEpisodesPlayed(item, user)
+                : data.TryGetValue(item.Id, out var d) && d.Played;
+        }
+
+        foreach (var entry in entries)
+        {
+            entry.Played = entry.JellyfinId is not null && played.TryGetValue(entry.JellyfinId, out var p) ? p : null;
+        }
+    }
+
+    // a series or season counts as watched when it has regular episodes and none is unwatched (specials do not count)
+    private bool AllEpisodesPlayed(BaseItem parent, User user)
+    {
+        InternalItemsQuery Query(bool? isPlayed) => new(user)
+        {
+            IncludeItemTypes = [BaseItemKind.Episode],
+            AncestorIds = [parent.Id],
+            Recursive = true,
+            IsVirtualItem = false,
+            ParentIndexNumberNotEquals = 0,
+            IsPlayed = isPlayed,
+            Limit = 1,
+        };
+
+        return _library.GetItemList(Query(false)).Count == 0 && _library.GetItemList(Query(null)).Count > 0;
     }
 
     private async Task AddWikidataAsync(BaseItem item, List<WatchOrder> orders, CancellationToken cancellationToken)
@@ -392,7 +438,7 @@ public partial class WatchOrderService
     private void Resolve(WatchOrder order, User user, AnimeIdMap.Lookup? animeIds)
     {
         // episodes of the same series are loaded once, keyed by (season, episode)
-        var episodesBySeries = new Dictionary<int, Dictionary<(int Season, int Episode), BaseItem>>();
+        var episodesBySeries = new Dictionary<int, Dictionary<string, BaseItem>>();
         foreach (var entry in order.Entries)
         {
             if (entry.AniListId is int aniListId)
@@ -440,7 +486,8 @@ public partial class WatchOrderService
                 episodesBySeries[entry.TmdbId] = episodes;
             }
 
-            if (entry.Season is int s && entry.Episode is int e && episodes.TryGetValue((s, e), out var ep))
+            if ((entry.Season is int s && entry.Episode is int e && episodes.TryGetValue(EpisodeKey(s, e), out var ep))
+                || (entry.TmdbEpisodeId is int tmdbEp && episodes.TryGetValue(TmdbEpisodeKey(tmdbEp), out ep)))
             {
                 entry.JellyfinId = ep.Id.ToString("N", CultureInfo.InvariantCulture);
                 entry.Request = null;
@@ -463,9 +510,14 @@ public partial class WatchOrderService
             Limit = 1,
         }) is [var first, ..] ? first : null;
 
-    private Dictionary<(int Season, int Episode), BaseItem> LoadEpisodes(int seriesTmdbId, User user)
+    private static string EpisodeKey(int season, int episode) => string.Create(CultureInfo.InvariantCulture, $"S{season}E{episode}");
+
+    private static string TmdbEpisodeKey(int id) => "tmdb:" + id.ToString(CultureInfo.InvariantCulture);
+
+    // episodes by number (S1E2) and by TMDB episode id (tmdb:123), for orders whose numbering differs from the library
+    private Dictionary<string, BaseItem> LoadEpisodes(int seriesTmdbId, User user)
     {
-        var map = new Dictionary<(int Season, int Episode), BaseItem>();
+        var map = new Dictionary<string, BaseItem>();
         var series = FindByTmdb(BaseItemKind.Series, seriesTmdbId, user);
         if (series is null)
         {
@@ -480,6 +532,11 @@ public partial class WatchOrderService
         });
         foreach (var ep in episodes.OfType<Episode>())
         {
+            if (Int(ep.GetProviderId(MetadataProvider.Tmdb)) is int tmdbEp)
+            {
+                map.TryAdd(TmdbEpisodeKey(tmdbEp), ep);
+            }
+
             if (ep.ParentIndexNumber is not int season || ep.IndexNumber is not int first)
             {
                 continue;
@@ -488,7 +545,7 @@ public partial class WatchOrderService
             // a multi-episode file (S01E01-E02) answers for every number it covers
             for (var n = first; n <= (ep.IndexNumberEnd ?? first); n++)
             {
-                map.TryAdd((season, n), ep);
+                map.TryAdd(EpisodeKey(season, n), ep);
             }
         }
 
