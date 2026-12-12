@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.8.0.0",
+        "changelog": "https://github.com/PgLESv/jellyfin-plugin-watchorderfin/releases/tag/v0.8.0",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/PgLESv/jellyfin-plugin-watchorderfin/releases/download/v0.8.0/watchorderfin_0.8.0.0.zip",
+        "checksum": "9f4c09aeedcd07f85533ef800f6f1516",
+        "timestamp": "2026-12-12T19:05:22Z"
+      },
+      {
         "version": "0.7.0.0",
         "changelog": "https://github.com/PgLESv/jellyfin-plugin-watchorderfin/releases/tag/v0.7.0",
         "targetAbi": "12.4.0.0",
