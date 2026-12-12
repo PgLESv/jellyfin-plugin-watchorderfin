@@ -31,5 +31,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<FillerList>();
         serviceCollection.AddSingleton<WatchOrderService>();
         serviceCollection.AddHostedService<ScriptInjector>();
+        serviceCollection.AddHostedService<Warmup>();
     }
 }
