@@ -5,6 +5,7 @@ using System.Net.Mime;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Watchorderfin.Configuration;
+using Jellyfin.Plugin.Watchorderfin.Manual;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -79,7 +80,44 @@ public class WatchOrderController : ControllerBase
         }
 
         var (built, lines) = await _service.PreviewManualAsync(order, user, cancellationToken).ConfigureAwait(false);
-        return Ok(built.Entries.Zip(lines, (e, l) => new { e.Title, e.JellyfinId, l.Error }));
+        // the editor needs each line's reference back to re-save it; Parse yields the same lines in the same order
+        var refs = ManualOrderParser.Parse(order.Entries).Select(l => l.Text.Split('|')[0].Trim());
+        return Ok(built.Entries.Zip(lines, refs).Select(x => new { x.First.Title, x.First.JellyfinId, x.Second.Error, Ref = x.Third }));
+    }
+
+    /// <summary>
+    /// Searches TMDB and AniList for the manual order editor.
+    /// </summary>
+    /// <param name="query">Search text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The hits.</returns>
+    [HttpGet("Manual/Search")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SearchManual([FromQuery] string query, CancellationToken cancellationToken)
+    {
+        var user = CurrentUser();
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        return string.IsNullOrWhiteSpace(query)
+            ? Ok(Array.Empty<ManualSearchResult>())
+            : Ok(await _service.SearchExternalAsync(query.Trim(), user, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Lists the playlists the admin owns, to import one into a manual order.
+    /// </summary>
+    /// <returns>Id and name of each playlist.</returns>
+    [HttpGet("Manual/Playlists")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult Playlists()
+    {
+        var user = CurrentUser();
+        return user is null ? Unauthorized() : Ok(_service.GetOwnPlaylists(user).Select(p => new { p.Id, p.Name }));
     }
 
     private Jellyfin.Database.Implementations.Entities.User? CurrentUser()

@@ -7,12 +7,36 @@
 <body>
     <div id="WatchorderfinConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-textarea">
         <style>
-            #WatchorderfinConfigPage .wof-order { border: 1px solid rgba(128,128,128,.4); border-radius: .4em; padding: 1em; margin: 1em 0; }
-            #WatchorderfinConfigPage .wof-order textarea { width: 100%; min-height: 10em; font-family: monospace; box-sizing: border-box; }
-            #WatchorderfinConfigPage .wof-row { display: flex; gap: .5em; flex-wrap: wrap; margin-top: .6em; }
-            #WatchorderfinConfigPage .wof-preview li.wof-bad { color: #e57373; }
-            #WatchorderfinConfigPage .wof-preview li.wof-ok { color: #81c784; }
-            #WatchorderfinConfigPage pre { white-space: pre-wrap; opacity: .85; }
+            #WatchorderfinConfigPage .wof-card { border: 1px solid rgba(128,128,128,.35); border-radius: .5em; padding: .8em 1em; margin: .6em 0; display: flex; align-items: center; gap: .8em; }
+            #WatchorderfinConfigPage .wof-card .wof-grow { flex: 1; min-width: 0; }
+            #WatchorderfinConfigPage .wof-muted { opacity: .65; font-size: .9em; }
+            #WatchorderfinConfigPage .wof-btn { background: rgba(128,128,128,.2); color: inherit; border: 0; border-radius: .3em; padding: .45em .8em; cursor: pointer; font: inherit; }
+            #WatchorderfinConfigPage .wof-btn:hover, #WatchorderfinConfigPage .wof-btn:focus-visible { background: rgba(128,128,128,.35); }
+            #WatchorderfinConfigPage .wof-btn-primary { background: #00a4dc; color: #fff; }
+            #WatchorderfinConfigPage .wof-btn-danger:hover { background: #c62828; color: #fff; }
+            #WatchorderfinConfigPage .wof-icon { padding: .35em .55em; }
+            #WatchorderfinConfigPage input.wof-text, #WatchorderfinConfigPage select.wof-text, #WatchorderfinConfigPage textarea.wof-text {
+                width: 100%; box-sizing: border-box; padding: .55em; border-radius: .3em; border: 1px solid rgba(128,128,128,.4); background: rgba(0,0,0,.25); color: inherit; font: inherit; }
+            #WatchorderfinConfigPage .wof-section { margin: 1.4em 0 .5em; font-weight: 600; }
+            #WatchorderfinConfigPage .wof-rows { list-style: none; padding: 0; margin: 0; counter-reset: wof; }
+            #WatchorderfinConfigPage .wof-row { display: flex; align-items: center; gap: .6em; padding: .35em .4em; border-bottom: 1px solid rgba(128,128,128,.2); counter-increment: wof; background: inherit; }
+            #WatchorderfinConfigPage .wof-row::before { content: counter(wof) "."; width: 2em; text-align: right; opacity: .6; }
+            #WatchorderfinConfigPage .wof-row.wof-dragging { opacity: .4; }
+            #WatchorderfinConfigPage .wof-row.wof-over { box-shadow: 0 -2px 0 #00a4dc inset; }
+            #WatchorderfinConfigPage .wof-handle { cursor: grab; opacity: .6; user-select: none; }
+            #WatchorderfinConfigPage .wof-thumb { width: 32px; height: 48px; object-fit: cover; border-radius: .2em; background: rgba(128,128,128,.2); flex: none; }
+            #WatchorderfinConfigPage .wof-row input.wof-text { padding: .35em; }
+            #WatchorderfinConfigPage .wof-badge { font-size: .75em; padding: .15em .5em; border-radius: 1em; white-space: nowrap; }
+            #WatchorderfinConfigPage .wof-ok { background: #2e7d3255; }
+            #WatchorderfinConfigPage .wof-missing { background: #f9a82555; }
+            #WatchorderfinConfigPage .wof-invalid { background: #c6282855; }
+            #WatchorderfinConfigPage .wof-results { max-height: 26em; overflow-y: auto; margin-top: .4em; }
+            #WatchorderfinConfigPage .wof-result { display: flex; align-items: center; gap: .6em; padding: .3em .2em; border-bottom: 1px solid rgba(128,128,128,.15); }
+            #WatchorderfinConfigPage .wof-children { margin-left: 2.4em; }
+            #WatchorderfinConfigPage .wof-empty { padding: 1em; opacity: .6; text-align: center; }
+            #WatchorderfinConfigPage details { margin-top: 1em; }
+            #WatchorderfinConfigPage summary { cursor: pointer; }
+            #WatchorderfinConfigPage .wof-actions { display: flex; gap: .6em; margin-top: 1.4em; flex-wrap: wrap; }
         </style>
         <div data-role="content">
             <div class="content-primary">
@@ -22,128 +46,408 @@
                         <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
                         <div class="fieldDescription">Chave v3 ou token de leitura v4, em themoviedb.org/settings/api.</div>
                     </div>
-
-                    <h2>Ordens manuais</h2>
-                    <div class="fieldDescription">
-                        Use quando nenhuma fonte automática tem a ordem certa (Chiaki, wikis, Reddit...).
-                        A ordem aparece na página de todo item que estiver nela, e na série/temporada dos episódios dela.
-                        Escolha uma <b>playlist</b> do Jellyfin (a ordem é a da playlist) ou escreva uma entrada por linha:
-                        <pre>http://servidor:8096/web/#/details?id=...   ← link copiado da página do item
-tmdb:movie:1771 | Capitão América            ← "| título" é opcional
-tmdb:tv:84958 S01E03
-tmdb:tv:84958 S02
-anilist:16498
-anidb:4563
-# linhas com # são comentários</pre>
-                    </div>
-                    <div id="wofOrders"></div>
-                    <button is="emby-button" type="button" id="wofAdd" class="raised emby-button"><span>Adicionar ordem</span></button>
-
-                    <div style="margin-top:2em">
-                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
-                            <span>Salvar</span>
-                        </button>
-                    </div>
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Salvar chave</span></button>
                 </form>
+
+                <h2 style="margin-top:2em">Ordens manuais</h2>
+
+                <div id="wofListView">
+                    <div class="fieldDescription">
+                        Para quando nenhuma fonte automática tem a ordem certa. A ordem aparece na página de cada item dela
+                        (e na série/temporada dos episódios dela), antes das ordens automáticas.
+                    </div>
+                    <div id="wofOrderList"></div>
+                    <button type="button" id="wofNew" class="wof-btn wof-btn-primary">+ Nova ordem</button>
+                </div>
+
+                <div id="wofEditor" hidden>
+                    <label class="wof-section" for="wofName" style="display:block">Nome</label>
+                    <input id="wofName" class="wof-text" type="text" placeholder="Ex.: Monogatari — cronológica" />
+
+                    <div class="wof-section">Entradas <span class="wof-muted">(arraste ⋮⋮ ou use ↑ ↓ para reordenar; o título é editável)</span></div>
+                    <ol id="wofRows" class="wof-rows"></ol>
+
+                    <div class="wof-section">Adicionar</div>
+                    <input id="wofSearch" class="wof-text" type="search" placeholder="Buscar filme, série ou anime (biblioteca, TMDB e AniList)" autocomplete="off" />
+                    <div id="wofResults" class="wof-results" aria-live="polite"></div>
+
+                    <details>
+                        <summary>Importar de uma playlist</summary>
+                        <div class="wof-card">
+                            <select id="wofPlaylist" class="wof-text wof-grow" aria-label="Playlist"></select>
+                            <button type="button" id="wofImportPlaylist" class="wof-btn">Adicionar itens</button>
+                        </div>
+                    </details>
+                    <details>
+                        <summary>Colar uma lista (Chiaki, wiki, Reddit...)</summary>
+                        <div class="fieldDescription">Uma entrada por linha: link da página do item no Jellyfin, <code>tmdb:movie:1771</code>,
+                            <code>tmdb:tv:84958 S01E03</code>, <code>anilist:16498</code> ou <code>anidb:4563</code>. Opcional: <code>| título</code>.</div>
+                        <textarea id="wofPaste" class="wof-text" rows="6"></textarea>
+                        <button type="button" id="wofImportPaste" class="wof-btn" style="margin-top:.4em">Adicionar linhas</button>
+                    </details>
+
+                    <div class="wof-actions">
+                        <button type="button" id="wofSave" class="wof-btn wof-btn-primary">Salvar ordem</button>
+                        <button type="button" id="wofCancel" class="wof-btn">Voltar sem salvar</button>
+                    </div>
+                </div>
             </div>
         </div>
         <script type="text/javascript">
             (function () {
                 var pluginUniqueId = '859beff4-73a0-416b-8b79-e6bceec77bab';
                 var page = document.querySelector('#WatchorderfinConfigPage');
-                var list = page.querySelector('#wofOrders');
-                var playlists = [];
-
-                function newId() {
-                    // crypto.randomUUID needs https; servers on the LAN are often plain http
-                    return Date.now().toString(16) + Math.random().toString(16).slice(2, 10);
-                }
+                var $ = function (sel) { return page.querySelector(sel); };
+                var editing = null; // { Id, rows: [{ ref, title, jellyfinId, status }] }
+                var searchTimer = null;
+                var searchSeq = 0;
 
                 function el(tag, props, children) {
                     var node = Object.assign(document.createElement(tag), props || {});
-                    (children || []).forEach(function (c) { node.append(c); });
+                    (children || []).forEach(function (c) { if (c) node.append(c); });
                     return node;
                 }
 
-                function readCard(card) {
-                    return {
-                        Id: card.dataset.id,
-                        Name: card.querySelector('.wof-name').value.trim(),
-                        PlaylistId: card.querySelector('.wof-playlist').value,
-                        Entries: card.querySelector('.wof-entries').value
-                    };
+                function btn(text, onClick, extra) {
+                    var b = el('button', Object.assign({ type: 'button', className: 'wof-btn', textContent: text }, extra || {}));
+                    b.addEventListener('click', onClick);
+                    return b;
                 }
 
-                function addCard(order) {
-                    var playlist = el('select', { className: 'wof-playlist emby-select-withcolor emby-select' },
-                        [el('option', { value: '', textContent: '— usar as linhas abaixo —' })].concat(
-                            playlists.map(function (p) { return el('option', { value: p.Id, textContent: 'Playlist: ' + p.Name }); })));
-                    playlist.value = order.PlaylistId || '';
-                    var entries = el('textarea', { className: 'wof-entries emby-textarea', value: order.Entries || '', placeholder: 'Uma entrada por linha' });
-                    var preview = el('ol', { className: 'wof-preview' });
-                    var card = el('div', { className: 'wof-order' }, [
-                        el('input', { className: 'wof-name emby-input', type: 'text', placeholder: 'Nome (ex.: Cronológica)', value: order.Name || '' }),
-                        el('div', { className: 'wof-row' }, [playlist]),
-                        entries,
-                        el('div', { className: 'wof-row' }, [
-                            el('button', { type: 'button', className: 'raised emby-button wof-preview-btn', textContent: 'Pré-visualizar' }),
-                            el('button', { type: 'button', className: 'raised emby-button wof-remove', textContent: 'Remover' })
-                        ]),
-                        preview
-                    ]);
-                    card.dataset.id = order.Id || newId();
-                    entries.hidden = !!playlist.value;
-                    playlist.addEventListener('change', function () { entries.hidden = !!playlist.value; });
-                    card.querySelector('.wof-remove').addEventListener('click', function () { card.remove(); });
-                    card.querySelector('.wof-preview-btn').addEventListener('click', function () {
-                        preview.replaceChildren(el('li', { textContent: 'Carregando...' }));
-                        ApiClient.ajax({
-                            type: 'POST',
-                            url: ApiClient.getUrl('WatchOrder/Manual/Preview'),
-                            data: JSON.stringify(readCard(card)),
-                            contentType: 'application/json',
-                            dataType: 'json'
-                        }).then(function (lines) {
-                            preview.replaceChildren.apply(preview, lines.map(function (l) {
-                                return el('li', {
-                                    className: l.Error ? 'wof-bad' : 'wof-ok',
-                                    textContent: l.Title + (l.Error ? ' — ' + l.Error : ' ✓')
-                                });
-                            }));
-                            if (!lines.length) preview.replaceChildren(el('li', { textContent: 'Nenhuma entrada.' }));
-                        }, function () {
-                            preview.replaceChildren(el('li', { className: 'wof-bad', textContent: 'Erro ao pré-visualizar.' }));
+                function newId() {
+                    // crypto.randomUUID needs https; LAN servers are often plain http
+                    return Date.now().toString(16) + Math.random().toString(16).slice(2, 10);
+                }
+
+                function uid() { return ApiClient.getCurrentUserId(); }
+
+                function thumb(src) {
+                    var img = el('img', { className: 'wof-thumb', alt: '', loading: 'lazy' });
+                    if (src) img.src = src; else img.style.visibility = 'hidden';
+                    img.addEventListener('error', function () { img.style.visibility = 'hidden'; });
+                    return img;
+                }
+
+                function libraryImage(id) {
+                    return id ? ApiClient.getScaledImageUrl(id, { type: 'Primary', maxHeight: 96 }) : null;
+                }
+
+                function getConfig() { return ApiClient.getPluginConfiguration(pluginUniqueId); }
+
+                function preview(entries) {
+                    return ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('WatchOrder/Manual/Preview'),
+                        data: JSON.stringify({ Entries: entries }),
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    }).then(function (lines) {
+                        return lines.map(function (l) {
+                            return {
+                                ref: l.Ref,
+                                title: l.Title,
+                                jellyfinId: l.JellyfinId,
+                                status: l.JellyfinId ? 'ok' : (l.Error === 'Formato não reconhecido' ? 'invalid' : 'missing')
+                            };
                         });
                     });
-                    list.append(card);
                 }
 
-                page.addEventListener('pageshow', function () {
-                    Dashboard.showLoadingMsg();
-                    Promise.all([
-                        ApiClient.getPluginConfiguration(pluginUniqueId),
-                        ApiClient.getItems(ApiClient.getCurrentUserId(), { IncludeItemTypes: 'Playlist', Recursive: true, SortBy: 'SortName' })
-                    ]).then(function (results) {
-                        var config = results[0];
-                        playlists = results[1].Items || [];
-                        page.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
+                function serialize(rows) {
+                    return rows.map(function (r) { return r.ref + ' | ' + r.title.replace(/\|/g, '/').trim(); }).join('\n');
+                }
+
+                // ---------- list view ----------
+
+                function showList() {
+                    editing = null;
+                    $('#wofEditor').hidden = true;
+                    $('#wofListView').hidden = false;
+                    getConfig().then(function (config) {
+                        var orders = config.ManualOrders || [];
+                        var list = $('#wofOrderList');
                         list.replaceChildren();
-                        (config.ManualOrders || []).forEach(addCard);
-                        Dashboard.hideLoadingMsg();
+                        if (!orders.length) list.append(el('div', { className: 'wof-empty', textContent: 'Nenhuma ordem manual ainda.' }));
+                        orders.forEach(function (o) {
+                            var count = (o.Entries || '').split('\n').filter(function (l) { l = l.trim(); return l && l[0] !== '#'; }).length;
+                            list.append(el('div', { className: 'wof-card' }, [
+                                el('div', { className: 'wof-grow' }, [
+                                    el('div', { textContent: o.Name || 'Sem nome' }),
+                                    el('div', { className: 'wof-muted', textContent: count + (count === 1 ? ' entrada' : ' entradas') })
+                                ]),
+                                btn('Editar', function () { openEditor(o); }),
+                                btn('Excluir', function () {
+                                    if (!window.confirm('Excluir a ordem "' + (o.Name || 'Sem nome') + '"?')) return;
+                                    saveOrders(function (all) { return all.filter(function (x) { return x.Id !== o.Id; }); }).then(showList);
+                                }, { className: 'wof-btn wof-btn-danger' })
+                            ]));
+                        });
+                    });
+                }
+
+                function saveOrders(change) {
+                    Dashboard.showLoadingMsg();
+                    return getConfig().then(function (config) {
+                        config.ManualOrders = change(config.ManualOrders || []);
+                        return ApiClient.updatePluginConfiguration(pluginUniqueId, config);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    }).finally(function () { Dashboard.hideLoadingMsg(); });
+                }
+
+                // ---------- editor ----------
+
+                function openEditor(order) {
+                    editing = { Id: order.Id || newId(), rows: [] };
+                    $('#wofName').value = order.Name || '';
+                    $('#wofSearch').value = '';
+                    $('#wofResults').replaceChildren();
+                    $('#wofPaste').value = '';
+                    $('#wofListView').hidden = true;
+                    $('#wofEditor').hidden = false;
+                    renderRows();
+                    loadPlaylists();
+                    if (order.Entries) {
+                        $('#wofRows').replaceChildren(el('li', { className: 'wof-empty', textContent: 'Carregando...' }));
+                        preview(order.Entries).then(function (rows) { editing.rows = rows; renderRows(); });
+                    }
+                    $('#wofName').focus();
+                }
+
+                var dragFrom = null;
+
+                function renderRows() {
+                    var list = $('#wofRows');
+                    list.replaceChildren();
+                    if (!editing.rows.length) {
+                        list.append(el('li', { className: 'wof-empty', textContent: 'Nenhuma entrada. Busque abaixo para adicionar.' }));
+                        return;
+                    }
+                    editing.rows.forEach(function (row, i) {
+                        var title = el('input', { className: 'wof-text wof-grow', value: row.title, ariaLabel: 'Título da entrada ' + (i + 1) });
+                        title.addEventListener('input', function () { row.title = title.value; });
+                        var badge = {
+                            ok: ['wof-ok', 'Na biblioteca'],
+                            missing: ['wof-missing', 'Fora da biblioteca'],
+                            invalid: ['wof-invalid', 'Inválida']
+                        }[row.status];
+                        var li = el('li', { className: 'wof-row', draggable: true }, [
+                            el('span', { className: 'wof-handle', textContent: '⋮⋮', ariaHidden: 'true' }),
+                            thumb(libraryImage(row.jellyfinId) || row.image),
+                            title,
+                            el('span', { className: 'wof-badge ' + badge[0], textContent: badge[1], title: row.ref }),
+                            btn('↑', function () { move(i, i - 1); }, { className: 'wof-btn wof-icon', ariaLabel: 'Subir', disabled: i === 0 }),
+                            btn('↓', function () { move(i, i + 1); }, { className: 'wof-btn wof-icon', ariaLabel: 'Descer', disabled: i === editing.rows.length - 1 }),
+                            btn('✕', function () { editing.rows.splice(i, 1); renderRows(); }, { className: 'wof-btn wof-icon wof-btn-danger', ariaLabel: 'Remover' })
+                        ]);
+                        li.addEventListener('dragstart', function (e) { dragFrom = i; li.classList.add('wof-dragging'); e.dataTransfer.effectAllowed = 'move'; });
+                        li.addEventListener('dragend', function () { li.classList.remove('wof-dragging'); });
+                        li.addEventListener('dragover', function (e) { e.preventDefault(); li.classList.add('wof-over'); });
+                        li.addEventListener('dragleave', function () { li.classList.remove('wof-over'); });
+                        li.addEventListener('drop', function (e) { e.preventDefault(); if (dragFrom !== null) move(dragFrom, i); dragFrom = null; });
+                        list.append(li);
+                    });
+                }
+
+                function move(from, to) {
+                    if (to < 0 || to >= editing.rows.length || from === to) return;
+                    editing.rows.splice(to, 0, editing.rows.splice(from, 1)[0]);
+                    renderRows();
+                }
+
+                function addRow(row) {
+                    editing.rows.push(row);
+                    renderRows();
+                    var rows = $('#wofRows');
+                    rows.lastElementChild.scrollIntoView({ block: 'nearest' });
+                }
+
+                // ---------- library items -> rows ----------
+
+                function pad(n) { return String(n == null ? 0 : n).padStart(2, '0'); }
+
+                // prefer ids that survive a library rebuild (TMDB/AniDB) over the Jellyfin item id
+                function libraryRow(item, series) {
+                    var ids = item.ProviderIds || {};
+                    var seriesIds = (series && series.ProviderIds) || {};
+                    var ref = 'jellyfin:' + item.Id;
+                    var title = item.Name;
+                    if (item.Type === 'Movie') {
+                        if (ids.Tmdb) ref = 'tmdb:movie:' + ids.Tmdb;
+                        if (item.ProductionYear) title += ' (' + item.ProductionYear + ')';
+                    } else if (item.Type === 'Series') {
+                        if (ids.AniDB) ref = 'anidb:' + ids.AniDB; else if (ids.Tmdb) ref = 'tmdb:tv:' + ids.Tmdb;
+                    } else if (item.Type === 'Season') {
+                        if (ids.AniDB) ref = 'anidb:' + ids.AniDB;
+                        else if (seriesIds.Tmdb && item.IndexNumber != null) ref = 'tmdb:tv:' + seriesIds.Tmdb + ' S' + pad(item.IndexNumber);
+                        title = item.SeriesName + ' - ' + item.Name;
+                    } else if (item.Type === 'Episode') {
+                        if (seriesIds.Tmdb && !seriesIds.AniDB && item.ParentIndexNumber != null && item.IndexNumber != null) {
+                            ref = 'tmdb:tv:' + seriesIds.Tmdb + ' S' + pad(item.ParentIndexNumber) + 'E' + pad(item.IndexNumber);
+                        }
+                        title = item.SeriesName + ' S' + pad(item.ParentIndexNumber) + 'E' + pad(item.IndexNumber) + ' - ' + item.Name;
+                    }
+                    return { ref: ref, title: title, jellyfinId: item.Id, status: 'ok' };
+                }
+
+                // ---------- search ----------
+
+                function resultLine(image, title, detail, actions) {
+                    return el('div', { className: 'wof-result' }, [
+                        thumb(image),
+                        el('div', { className: 'wof-grow' }, [el('div', { textContent: title }), el('div', { className: 'wof-muted', textContent: detail })])
+                    ].concat(actions));
+                }
+
+                function expandable(label, load) {
+                    var box = el('div', { className: 'wof-children' });
+                    var open = false;
+                    var b = btn(label + ' ▸', function () {
+                        open = !open;
+                        b.textContent = label + (open ? ' ▾' : ' ▸');
+                        b.setAttribute('aria-expanded', open);
+                        if (!open) { box.replaceChildren(); return; }
+                        box.replaceChildren(el('div', { className: 'wof-muted', textContent: 'Carregando...' }));
+                        load(box);
+                    }, { ariaExpanded: 'false' });
+                    return { button: b, box: box };
+                }
+
+                function episodesInto(box, series, season) {
+                    ApiClient.getEpisodes(series.Id, { seasonId: season.Id, userId: uid(), fields: 'ProviderIds' }).then(function (r) {
+                        box.replaceChildren.apply(box, r.Items.map(function (ep) {
+                            return resultLine(libraryImage(ep.Id), 'E' + pad(ep.IndexNumber) + ' - ' + ep.Name, season.Name, [
+                                btn('Adicionar', function () { addRow(libraryRow(ep, series)); })
+                            ]);
+                        }));
+                    });
+                }
+
+                function seasonsInto(box, series) {
+                    ApiClient.getSeasons(series.Id, { userId: uid(), fields: 'ProviderIds' }).then(function (r) {
+                        box.replaceChildren();
+                        r.Items.forEach(function (season) {
+                            var eps = expandable('Episódios', function (b) { episodesInto(b, series, season); });
+                            box.append(resultLine(libraryImage(season.Id), season.Name, series.Name, [
+                                eps.button,
+                                btn('Adicionar', function () { addRow(libraryRow(season, series)); })
+                            ]), eps.box);
+                        });
+                    });
+                }
+
+                function search(query) {
+                    var seq = ++searchSeq;
+                    var box = $('#wofResults');
+                    if (!query) { box.replaceChildren(); return; }
+                    box.replaceChildren(el('div', { className: 'wof-muted', textContent: 'Buscando...' }));
+                    var shown = {};
+                    var library = ApiClient.getItems(uid(), {
+                        SearchTerm: query, IncludeItemTypes: 'Movie,Series', Recursive: true, Limit: 12, Fields: 'ProviderIds,ProductionYear'
+                    }).then(function (r) {
+                        if (seq !== searchSeq) return;
+                        box.replaceChildren();
+                        if (r.Items.length) box.append(el('div', { className: 'wof-section', textContent: 'Na biblioteca' }));
+                        r.Items.forEach(function (item) {
+                            shown[item.Id] = true;
+                            var actions = [btn('Adicionar', function () { addRow(libraryRow(item)); })];
+                            var seasons = null;
+                            if (item.Type === 'Series') {
+                                seasons = expandable('Temporadas', function (b) { seasonsInto(b, item); });
+                                actions.unshift(seasons.button);
+                            }
+                            box.append(resultLine(libraryImage(item.Id),
+                                item.Name + (item.ProductionYear ? ' (' + item.ProductionYear + ')' : ''),
+                                item.Type === 'Movie' ? 'Filme' : 'Série', actions));
+                            if (seasons) box.append(seasons.box);
+                        });
+                    });
+                    var external = ApiClient.getJSON(ApiClient.getUrl('WatchOrder/Manual/Search', { query: query }));
+                    Promise.all([library, external]).then(function (all) {
+                        if (seq !== searchSeq) return;
+                        var hits = all[1].filter(function (h) { return !h.JellyfinId || !shown[h.JellyfinId]; });
+                        if (hits.length) box.append(el('div', { className: 'wof-section', textContent: 'TMDB e AniList' }));
+                        hits.forEach(function (h) {
+                            box.append(resultLine(h.Image, h.Title, h.Detail + (h.JellyfinId ? ' · na biblioteca' : ' · fora da biblioteca'), [
+                                btn('Adicionar', function () {
+                                    addRow({ ref: h.Ref, title: h.Title, jellyfinId: h.JellyfinId, image: h.Image, status: h.JellyfinId ? 'ok' : 'missing' });
+                                })
+                            ]));
+                        });
+                        if (!box.querySelector('.wof-result')) box.replaceChildren(el('div', { className: 'wof-empty', textContent: 'Nada encontrado.' }));
+                    }, function () {
+                        if (seq === searchSeq && !box.querySelector('.wof-result')) box.replaceChildren(el('div', { className: 'wof-empty', textContent: 'Erro na busca.' }));
+                    });
+                }
+
+                // ---------- imports ----------
+
+                function loadPlaylists() {
+                    var select = $('#wofPlaylist');
+                    ApiClient.getJSON(ApiClient.getUrl('WatchOrder/Manual/Playlists')).then(function (lists) {
+                        select.replaceChildren.apply(select, lists.length
+                            ? lists.map(function (p) { return el('option', { value: p.Id, textContent: p.Name }); })
+                            : [el('option', { value: '', textContent: 'Você não tem playlists' })]);
+                    });
+                }
+
+                $('#wofImportPlaylist').addEventListener('click', function () {
+                    var id = $('#wofPlaylist').value;
+                    if (!id) return;
+                    ApiClient.getJSON(ApiClient.getUrl('Playlists/' + id + '/Items', { UserId: uid(), Fields: 'ProviderIds,ProductionYear' })).then(function (r) {
+                        r.Items.forEach(function (item) { editing.rows.push(libraryRow(item)); });
+                        renderRows();
                     });
                 });
 
-                page.querySelector('#wofAdd').addEventListener('click', function () { addCard({}); });
+                $('#wofImportPaste').addEventListener('click', function () {
+                    var text = $('#wofPaste').value;
+                    if (!text.trim()) return;
+                    preview(text).then(function (rows) {
+                        editing.rows = editing.rows.concat(rows);
+                        $('#wofPaste').value = '';
+                        renderRows();
+                    });
+                });
 
-                page.querySelector('#WatchorderfinConfigForm').addEventListener('submit', function (e) {
+                // ---------- wiring ----------
+
+                $('#wofSearch').addEventListener('input', function () {
+                    clearTimeout(searchTimer);
+                    var q = this.value.trim();
+                    searchTimer = setTimeout(function () { search(q); }, 400);
+                });
+
+                $('#wofNew').addEventListener('click', function () { openEditor({}); });
+                $('#wofCancel').addEventListener('click', showList);
+                $('#wofSave').addEventListener('click', function () {
+                    var name = $('#wofName').value.trim();
+                    if (!name) { $('#wofName').focus(); window.alert('Dê um nome para a ordem.'); return; }
+                    var order = { Id: editing.Id, Name: name, Entries: serialize(editing.rows) };
+                    saveOrders(function (all) {
+                        var i = all.findIndex(function (x) { return x.Id === order.Id; });
+                        if (i >= 0) all[i] = order; else all.push(order);
+                        return all;
+                    }).then(showList);
+                });
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    getConfig().then(function (config) {
+                        $('#TmdbApiKey').value = config.TmdbApiKey || '';
+                        Dashboard.hideLoadingMsg();
+                    });
+                    showList();
+                });
+
+                $('#WatchorderfinConfigForm').addEventListener('submit', function (e) {
                     e.preventDefault();
                     Dashboard.showLoadingMsg();
-                    ApiClient.getPluginConfiguration(pluginUniqueId).then(function (config) {
-                        config.TmdbApiKey = page.querySelector('#TmdbApiKey').value.trim();
-                        config.ManualOrders = Array.prototype.map.call(list.querySelectorAll('.wof-order'), readCard);
-                        ApiClient.updatePluginConfiguration(pluginUniqueId, config).then(function (result) {
-                            Dashboard.processPluginConfigurationUpdateResult(result);
-                        });
+                    getConfig().then(function (config) {
+                        config.TmdbApiKey = $('#TmdbApiKey').value.trim();
+                        return ApiClient.updatePluginConfiguration(pluginUniqueId, config);
+                    }).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
                     });
                     return false;
                 });

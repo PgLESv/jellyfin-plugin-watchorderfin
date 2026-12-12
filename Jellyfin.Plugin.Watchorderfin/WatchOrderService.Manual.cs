@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
@@ -12,6 +13,7 @@ using Jellyfin.Plugin.Watchorderfin.Manual;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Playlists;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Watchorderfin;
 
@@ -36,46 +38,100 @@ public partial class WatchOrderService
         var lines = new List<(BaseItem? Item, string? Error)>();
         var entries = new List<WatchOrderEntry>();
 
-        if (Guid.TryParse(manual.PlaylistId, out var playlistId) && playlistId != Guid.Empty)
+        foreach (var line in ManualOrderParser.Parse(manual.Entries))
         {
-            if (_library.GetItemById(playlistId) is not Playlist playlist)
+            var found = line.Source is null ? null : FindManual(line, user, animeIds);
+            var error = line.Source is null
+                ? "Formato não reconhecido"
+                : found is null ? "Não está na biblioteca" : null;
+            lines.Add((found, error));
+            entries.Add(new WatchOrderEntry
             {
-                lines.Add((null, "Playlist não encontrada"));
-                entries.Add(new WatchOrderEntry { Kind = "item", Title = manual.PlaylistId }); // keeps entries and lines aligned for the preview
-            }
-            else
-            {
-                foreach (var (_, child) in playlist.GetManageableItems())
-                {
-                    if (child.IsVisible(user))
-                    {
-                        lines.Add((child, null));
-                        entries.Add(new WatchOrderEntry { Kind = "item", Title = Describe(child), JellyfinId = Id(child) });
-                    }
-                }
-            }
-        }
-        else
-        {
-            foreach (var line in ManualOrderParser.Parse(manual.Entries))
-            {
-                var found = line.Source is null ? null : FindManual(line, user, animeIds);
-                var error = line.Source is null
-                    ? "Formato não reconhecido"
-                    : found is null ? "Não está na biblioteca" : null;
-                lines.Add((found, error));
-                entries.Add(new WatchOrderEntry
-                {
-                    Kind = "item",
-                    Title = line.Title ?? (found is null ? line.Text : Describe(found)),
-                    JellyfinId = Id(found),
-                });
-            }
+                Kind = "item",
+                Title = line.Title ?? (found is null ? line.Text : Describe(found)),
+                JellyfinId = Id(found),
+            });
         }
 
         var name = string.IsNullOrWhiteSpace(manual.Name) ? "Ordem manual" : manual.Name;
         return (new WatchOrder("manual-" + manual.Id, name, "Manual", entries), lines);
     }
+
+    /// <summary>
+    /// Gets the playlists <paramref name="user"/> owns (an admin can see everyone's, e.g. per-user watchlists).
+    /// </summary>
+    /// <param name="user">The user.</param>
+    /// <returns>Id and name of each playlist.</returns>
+    public IEnumerable<(string Id, string Name)> GetOwnPlaylists(User user)
+        => _library.GetItemList(new InternalItemsQuery(user) { IncludeItemTypes = [BaseItemKind.Playlist], Recursive = true })
+            .OfType<Playlist>()
+            .Where(p => p.OwnerUserId == user.Id)
+            .OrderBy(p => p.SortName, StringComparer.OrdinalIgnoreCase)
+            .Select(p => (Id(p)!, p.Name));
+
+    /// <summary>
+    /// Searches TMDB and AniList, for adding to a manual order what the library does not have.
+    /// </summary>
+    /// <param name="query">Search text.</param>
+    /// <param name="user">The admin searching (library matches are resolved for them).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The results, each with the line to store and, when it is in the library, its id.</returns>
+    public async Task<List<ManualSearchResult>> SearchExternalAsync(string query, User user, CancellationToken cancellationToken)
+    {
+        var results = new List<ManualSearchResult>();
+        var animeIds = await _animeIds.GetAsync(cancellationToken).ConfigureAwait(false);
+
+        var tmdb = await _tmdb.GetAsync($"search/multi?query={Uri.EscapeDataString(query)}", cancellationToken).ConfigureAwait(false);
+        if (tmdb?.TryGetProperty("results", out var hits) == true)
+        {
+            foreach (var hit in hits.EnumerateArray().Take(10))
+            {
+                var type = Text(hit, "media_type");
+                if (type is not ("movie" or "tv"))
+                {
+                    continue;
+                }
+
+                var id = hit.GetProperty("id").GetInt32();
+                var title = Text(hit, type == "movie" ? "title" : "name") ?? "?";
+                var year = Text(hit, type == "movie" ? "release_date" : "first_air_date") is { Length: >= 4 } date ? date[..4] : null;
+                var poster = Text(hit, "poster_path");
+                var inLibrary = FindByTmdb(type == "movie" ? BaseItemKind.Movie : BaseItemKind.Series, id, user);
+                results.Add(new ManualSearchResult(
+                    string.Create(CultureInfo.InvariantCulture, $"tmdb:{type}:{id}"),
+                    year is null ? title : $"{title} ({year})",
+                    $"TMDB · {(type == "movie" ? "Filme" : "Série")}",
+                    poster is null ? null : "https://image.tmdb.org/t/p/w92" + poster,
+                    Id(inLibrary)));
+            }
+        }
+
+        try
+        {
+            foreach (var media in await _aniList.SearchAsync(query, cancellationToken).ConfigureAwait(false))
+            {
+                var id = media.GetProperty("id").GetInt32();
+                var titles = media.GetProperty("title");
+                var title = Text(titles, "romaji") ?? Text(titles, "english") ?? "?";
+                var year = media.GetProperty("startDate").TryGetProperty("year", out var y) && y.ValueKind == JsonValueKind.Number ? y.GetInt32().ToString(CultureInfo.InvariantCulture) : null;
+                results.Add(new ManualSearchResult(
+                    string.Create(CultureInfo.InvariantCulture, $"anilist:{id}"),
+                    year is null ? title : $"{title} ({year})",
+                    $"AniList · {Text(media, "format") ?? "Anime"}",
+                    media.TryGetProperty("coverImage", out var cover) ? Text(cover, "medium") : null,
+                    Id(FindAnime(id, animeIds, user))));
+            }
+        }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Watchorderfin: AniList search failed");
+        }
+
+        return results;
+    }
+
+    private static string? Text(JsonElement e, string name)
+        => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     private static string? Id(BaseItem? item) => item?.Id.ToString("N", CultureInfo.InvariantCulture);
 

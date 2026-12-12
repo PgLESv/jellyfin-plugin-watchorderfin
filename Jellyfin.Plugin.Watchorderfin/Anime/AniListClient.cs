@@ -75,7 +75,7 @@ public sealed class AniListClient : IDisposable
 
         foreach (var chunk in missing.Chunk(50))
         {
-            using var response = await PostAsync(chunk, cancellationToken).ConfigureAwait(false);
+            using var response = await PostAsync(new { query = Query, variables = new { ids = chunk } }, cancellationToken).ConfigureAwait(false);
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
             foreach (var media in doc.RootElement.GetProperty("data").GetProperty("Page").GetProperty("media").EnumerateArray())
             {
@@ -88,13 +88,33 @@ public sealed class AniListClient : IDisposable
         return result;
     }
 
+    /// <summary>
+    /// Searches anime by title.
+    /// </summary>
+    /// <param name="query">Search text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Up to 8 matches.</returns>
+    public async Task<IReadOnlyList<JsonElement>> SearchAsync(string query, CancellationToken cancellationToken)
+    {
+        const string Search = """
+            query ($q: String) {
+              Page(perPage: 8) {
+                media(search: $q, type: ANIME) { id format title { romaji english } startDate { year } coverImage { medium } }
+              }
+            }
+            """;
+        using var response = await PostAsync(new { query = Search, variables = new { q = query } }, cancellationToken).ConfigureAwait(false);
+        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
+        return doc.RootElement.GetProperty("data").GetProperty("Page").GetProperty("media").EnumerateArray().Select(m => m.Clone()).ToList();
+    }
+
     /// <inheritdoc />
     public void Dispose() => _throttle.Dispose();
 
     /// <summary>
     /// Sends one query, spacing requests and backing off after a 429 instead of extending the ban.
     /// </summary>
-    private async Task<HttpResponseMessage> PostAsync(int[] ids, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> PostAsync(object body, CancellationToken cancellationToken)
     {
         await _throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -112,7 +132,7 @@ public sealed class AniListClient : IDisposable
             }
 
             var response = await _httpClientFactory.CreateClient()
-                .PostAsJsonAsync(new Uri("https://graphql.anilist.co"), new { query = Query, variables = new { ids } }, cancellationToken)
+                .PostAsJsonAsync(new Uri("https://graphql.anilist.co"), body, cancellationToken)
                 .ConfigureAwait(false);
             _nextRequest = DateTime.UtcNow + _minInterval;
             if (response.StatusCode == HttpStatusCode.TooManyRequests)

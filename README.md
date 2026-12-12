@@ -10,9 +10,10 @@ Veja o plano completo em [ESBOCO.md](ESBOCO.md).
 - **Anime:** ordem de lançamento da franquia pelas relações do AniList (prequel, sequel, parent, side story).
   O anime é identificado pelo ID do AniDB (Shokofin), do AniList ou do TMDB, usando o mapeamento
   [Fribb/anime-lists](https://github.com/Fribb/anime-lists) (baixado e guardado na pasta do plugin, atualizado semanalmente).
-- **Ordem manual:** em *Painel > Plugins > Watchorderfin*, crie ordens a partir de uma playlist do Jellyfin
-  ou colando uma entrada por linha (link da página do item, `tmdb:movie:N`, `tmdb:tv:N S01E02`, `anilist:N`, `anidb:N`),
-  com pré-visualização. A ordem aparece em todo item que estiver nela e vem antes das automáticas.
+- **Ordem manual:** em *Painel > Plugins > Watchorderfin*, crie ordens num editor visual: busque na biblioteca
+  (com navegação série → temporada → episódio) ou no TMDB/AniList para o que você não tem, reordene arrastando,
+  importe de uma playlist sua ou cole uma lista (`tmdb:movie:N`, `tmdb:tv:N S01E02`, `anilist:N`, `anidb:N`, link do item).
+  A ordem aparece em todo item que estiver nela e vem antes das automáticas.
 - Cada entrada leva ao item no Jellyfin, se ele estiver na biblioteca e visível para o usuário.
 
 ## Instalação pelo repositório de plugins

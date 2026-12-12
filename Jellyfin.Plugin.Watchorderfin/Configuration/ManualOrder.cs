@@ -20,9 +20,4 @@ public class ManualOrder
     /// Gets or sets the entries, one per line (see ManualOrderParser).
     /// </summary>
     public string Entries { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Gets or sets a Jellyfin playlist id; when set, the playlist's items are the order and <see cref="Entries"/> is ignored.
-    /// </summary>
-    public string PlaylistId { get; set; } = string.Empty;
 }

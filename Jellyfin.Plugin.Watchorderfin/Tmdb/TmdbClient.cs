@@ -50,7 +50,7 @@ public class TmdbClient
         var language = string.IsNullOrEmpty(cfg.MetadataCountryCode)
             ? cfg.PreferredMetadataLanguage
             : $"{cfg.PreferredMetadataLanguage}-{cfg.MetadataCountryCode}";
-        var url = $"https://api.themoviedb.org/3/{path}?language={Uri.EscapeDataString(language ?? "en")}";
+        var url = $"https://api.themoviedb.org/3/{path}{(path.Contains('?', StringComparison.Ordinal) ? '&' : '?')}language={Uri.EscapeDataString(language ?? "en")}";
 
         if (_cache.TryGetValue(url, out var hit) && hit.Expires > DateTime.UtcNow)
         {
