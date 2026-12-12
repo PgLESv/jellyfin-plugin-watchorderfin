@@ -98,11 +98,13 @@
         const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
         const onKey = (e) => { if (e.key === 'Escape') close(); };
         const list = el('div', { className: 'wof-list' });
+        const top = el('div'); // the Continue button, kept outside the scrolling list
         const select = el('select', { className: 'wof-select', ariaLabel: 'Ordem' },
             orders.map((o, i) => el('option', { value: String(i), textContent: o.Name })));
 
         function render(order) {
             list.replaceChildren();
+            top.replaceChildren();
             const requestButtons = [];
             let group = null;
             const href = (entry) => '#/details?id=' + entry.JellyfinId + '&serverId=' + window.ApiClient.serverId();
@@ -112,7 +114,7 @@
                 const started = order.Entries.some((e) => e.Played);
                 const go = el('a', { className: 'wof-btn wof-continue', href: href(next), textContent: (started ? 'Continuar: ' : 'Começar: ') + next.Title });
                 go.addEventListener('click', close);
-                list.append(go);
+                top.append(go);
             }
             order.Entries.forEach((entry, i) => {
                 if (entry.Group && entry.Group !== group) {
@@ -252,6 +254,7 @@
         const dialog = el('div', { className: 'wof-dialog', role: 'dialog', ariaModal: 'true', ariaLabel: 'Watch Order' }, [
             el('div', { className: 'wof-header' }, [el('h2', { textContent: 'Watch Order' }), closeBtn]),
             orders.length > 1 ? select : orders.length ? el('div', { className: 'wof-subtitle', textContent: orders[0].Name }) : null,
+            top,
             list,
             admin ? adminBox : null,
         ]);

@@ -173,8 +173,22 @@ public partial class WatchOrderService
         foreach (var entry in entries)
         {
             entry.Played = entry.JellyfinId is not null && played.TryGetValue(entry.JellyfinId, out var p) ? p : null;
+
+            // an anime entry linked to a whole series stands for its first season (Shokofin gives both the same id)
+            if (entry.AniListId is not null && entry.Played == false && items[entry.JellyfinId!] is Series series
+                && FirstSeason(series, user) is { } first)
+            {
+                entry.Played = AllEpisodesPlayed(first, user);
+            }
         }
     }
+
+    private BaseItem? FirstSeason(Series series, User user)
+        => _library.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = [BaseItemKind.Season],
+            ParentId = series.Id,
+        }).Where(s => s.IndexNumber > 0).MinBy(s => s.IndexNumber);
 
     // a series or season counts as watched when it has regular episodes and none is unwatched (specials do not count)
     private bool AllEpisodesPlayed(BaseItem parent, User user)
