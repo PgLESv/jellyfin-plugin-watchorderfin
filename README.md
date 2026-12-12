@@ -1,75 +1,144 @@
 # Watchorderfin
 
-Plugin do Jellyfin (12.4+) que adiciona um botão **Watch Order** na página de filmes, séries e episódios.
-Veja o plano completo em [ESBOCO.md](ESBOCO.md).
+Plugin do Jellyfin (12.4+) que adiciona um botão **Watch Order** na página de filmes, séries, temporadas e episódios.
+O botão abre a ordem para assistir a franquia. Um título pode ter várias ordens: de lançamento, cronológica, sem filler,
+de DVD e outras. Cada entrada leva ao item no Jellyfin. O que não está na biblioteca pode ser pedido no Seerr.
 
-## O que já faz
+Funciona com bibliotecas comuns (TMDB) e com bibliotecas de anime do [Shokofin](https://github.com/ShokoAnime/Shokofin)
+(IDs do AniDB).
 
-- **Filmes / coleções:** ordem de lançamento da coleção do TMDB a que o filme pertence.
-- **Séries:** ordens alternativas de episódios do TMDB (episode groups: Absolute, DVD, Story arc...).
-- **Anime:** ordem de lançamento da franquia pelas relações do AniList (prequel, sequel, parent, side story).
-  O anime é identificado pelo ID do AniDB (Shokofin), do AniList ou do TMDB, usando o mapeamento
-  [Fribb/anime-lists](https://github.com/Fribb/anime-lists) (baixado e guardado na pasta do plugin, atualizado semanalmente).
-- **Fallbacks de anime:** se o AniList falhar (limite ou fora do ar), as relações vêm do Kitsu, depois do Jikan
-  (MyAnimeList) e por último do anime-offline-database (baixado só nesse caso, ~60 MB, sem tipo de relação: só segue
-  títulos com a mesma primeira palavra).
-- **Wikidata:** franquias pela propriedade "parte da série" (P179) e o número de ordem, inclusive misturando filmes e
-  séries (ex.: MCU). Não aparece quando repete a coleção do TMDB.
-- **Sem filler (AnimeFillerList):** para animes que o site lista, uma ordem só com episódios canônicos e mistos,
-  ligados pela numeração absoluta da biblioteca. O site não tem API: é leitura do HTML, que pode quebrar.
-- **Ordens curadas:** o plugin baixa uma vez por dia `curated/orders.json` deste repositório (MCU e Star Wars em
-  ordem cronológica, por enquanto), no mesmo formato das ordens manuais. A URL é configurável; vazia desliga.
-- **Listas do Trakt e MDBList:** no editor, cole o link de uma lista pública e os itens viram entradas da ordem
-  (precisa do Client ID do Trakt ou da chave do MDBList).
-- **Ordem manual:** em *Painel > Plugins > Watchorderfin*, crie ordens num editor visual: busque na biblioteca
-  (com navegação série → temporada → episódio) ou no TMDB/AniList para o que você não tem, reordene arrastando,
-  importe de uma playlist sua ou cole uma lista (`tmdb:movie:N`, `tmdb:tv:N S01E02`, `anilist:N`, `anidb:N`, link do item).
-  A ordem aparece em todo item que estiver nela e vem antes das automáticas.
-- **Seerr (opcional):** com o endereço e a chave do Seerr configurados, o que não está na biblioteca ganha um botão
-  **Solicitar** no Watch Order. O pedido é feito no Seerr como o usuário do Jellyfin que clicou (com as permissões e
-  limites dele); a chave fica no servidor. Episódios pedem a temporada inteira; especiais (temporada 0) não são oferecidos.
-- **Pelo modal (administradores):** o botão Watch Order aparece em qualquer item; no modal dá para adicionar o item
-  a uma ordem manual (ou criar uma nova), copiar uma ordem automática como manual para ajustá-la, e abrir o editor.
-- Cada entrada leva ao item no Jellyfin, se ele estiver na biblioteca e visível para o usuário.
+## Instalação
 
-## Instalação pelo repositório de plugins
-
-1. Instale o plugin **File Transformation** (https://github.com/IAmParadox27/jellyfin-plugin-file-transformation).
+1. Instale o plugin **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)**.
+   É ele que coloca o botão no jellyfin-web.
 2. Em *Painel > Plugins > Repositórios*, adicione:
    ```
    https://raw.githubusercontent.com/PgLESv/jellyfin-plugin-watchorderfin/main/manifest.json
    ```
-3. Instale **Watchorderfin** no catálogo, reinicie o servidor e cole a chave do TMDB na configuração do plugin.
+3. Instale **Watchorderfin** no catálogo e reinicie o servidor.
+4. Em *Painel > Plugins > Watchorderfin*, cole a chave da API do TMDB. Depois disso, recarregue o navegador (Ctrl+F5).
 
-## Publicar uma versão
+Sem o File Transformation, carregue `/WatchOrder/client.js` com outro injetor, como o JavaScript Injector.
+
+## Configuração
+
+| Campo | Obrigatório | Para quê |
+|---|---|---|
+| Chave da API do TMDB | sim | Coleções, episode groups, busca no editor. Aceita a chave v3 ou o token v4. |
+| Endereço e chave do Seerr | não | Botão **Solicitar** para o que falta, com o status do pedido. |
+| Client ID do Trakt | não | Importar listas do Trakt no editor. |
+| Chave da API do MDBList | não | Importar listas do MDBList no editor. |
+| URL das ordens curadas | não | Por padrão, [`curated/orders.json`](curated/orders.json) deste repositório. Deixe vazio para desligar. |
+
+## De onde vêm as ordens
+
+| Fonte | O que dá | Observação |
+|---|---|---|
+| **Ordens manuais** | Qualquer ordem, montada no editor do plugin | Aparecem primeiro. |
+| **Ordens curadas** | Ordens prontas: MCU e Star Wars em ordem cronológica, por enquanto | Arquivo JSON baixado uma vez por dia. |
+| **TMDB Collections** | Ordem de lançamento dos filmes de uma coleção | |
+| **TMDB Episode Groups** | Ordens alternativas de episódios: absoluta, DVD, arcos... | |
+| **AniList** | Ordem de lançamento da franquia de anime, pelas relações prequel, sequel, parent e side story | Se o AniList falhar, usa o Kitsu, depois o Jikan e por último o anime-offline-database. |
+| **Wikidata** | Franquias pela propriedade "parte da série" (P179), inclusive misturando filmes e séries, como o MCU | Não aparece quando repete a coleção do TMDB. Títulos ainda não lançados ficam de fora. |
+| **AnimeFillerList** | Ordem **sem filler**: episódios canônicos e mistos | O site não tem API, então o plugin lê o HTML. Pode quebrar se o site mudar. |
+
+Para casar anime com a biblioteca, o plugin usa o mapeamento de IDs
+[Fribb/anime-lists](https://github.com/Fribb/anime-lists) (AniList, AniDB, MyAnimeList, Kitsu e TMDB). Ele é baixado
+para a pasta de dados do plugin e atualizado toda semana. Um OVA que o AniDB cadastra como especial de outro anime é
+procurado nos Specials desse anime.
+
+## Ordens manuais
+
+Ficam em *Painel > Plugins > Watchorderfin*, no editor visual. Lá dá para:
+
+- **Buscar na biblioteca**, descendo de série para temporada e episódio.
+- **Buscar no TMDB e no AniList** o que você ainda não tem.
+- **Reordenar** arrastando ou com ↑ ↓, e **editar o título** de cada entrada.
+- **Importar** de uma playlist sua, de uma lista do Trakt ou MDBList, ou colando uma lista.
+
+No modal, administradores também podem:
+
+- **adicionar** o item aberto a uma ordem, ou criar uma ordem nova com ele;
+- **copiar** uma ordem automática como manual, para ajustá-la;
+- **abrir o editor** direto numa ordem manual.
+
+Uma ordem aparece na página de todo item que faz parte dela, e na série e na temporada dos episódios dela.
+Cada linha tem uma referência e, opcionalmente, um título:
 
 ```
-git tag v0.2.0
-git push origin v0.2.0
+tmdb:movie:1771 | Capitão América: O Primeiro Vingador
+tmdb:tv:84958 S01          # temporada
+tmdb:tv:84958 S01E03       # episódio
+anilist:16498
+anidb:4563
+jellyfin:<id do item>      # ou o link da página do item
 ```
-A action `Release` testa, compila, cria a release com o zip e adiciona a versão ao `manifest.json`.
 
-## Instalação manual (desenvolvimento)
+Quando possível, o editor grava IDs do TMDB ou do AniDB, que continuam valendo se a biblioteca for reescaneada.
 
-1. Instale o plugin **File Transformation** (veja o repositório de plugins em https://github.com/IAmParadox27/jellyfin-plugin-file-transformation).
-   Ele injeta o script do botão no jellyfin-web.
-2. Compile:
-   ```
-   dotnet publish Jellyfin.Plugin.Watchorderfin -c Release -o out
-   ```
-3. Copie `out/Jellyfin.Plugin.Watchorderfin.dll` para `<pasta de dados do Jellyfin>/plugins/Watchorderfin/` e reinicie o servidor.
-4. Em *Painel > Plugins > Watchorderfin*, cole sua chave da API do TMDB.
-5. Recarregue o navegador (Ctrl+F5) e abra um filme de franquia ou uma série com episode groups.
+## Seerr
 
-Sem o File Transformation, carregue `/WatchOrder/client.js` com outro injetor (ex.: JavaScript Injector).
+Com o Seerr configurado:
+
+- **Pedido:** o botão **Solicitar** aparece nas entradas que não estão na biblioteca. O pedido sai no nome do usuário do
+  Jellyfin que clicou, com as permissões, os limites e a aprovação automática dele no Seerr.
+  - Se esse usuário nunca entrou no Seerr, o pedido não é feito.
+  - A chave do Seerr nunca chega ao navegador.
+- **Status:** ao abrir o modal, os botões mostram o status atual: Pendente, Processando ou Disponível.
+- **O que é pedido:** um episódio pede a temporada inteira. Especiais (temporada 0) não são oferecidos, nem animes cuja
+  temporada no TMDB é ambígua no mapeamento.
+
+## Ordens curadas
+
+[`curated/orders.json`](curated/orders.json) usa o mesmo formato de linha das ordens manuais (veja
+[curated/README.md](curated/README.md)). Para sugerir uma ordem, abra um pull request.
 
 ## API
 
-- `GET /WatchOrder/{itemId}`: ordens do item, já ligadas à biblioteca (exige login).
-- `GET /WatchOrder/client.js`: script do botão.
+| Método e rota | Acesso | Para quê |
+|---|---|---|
+| `GET /WatchOrder/{itemId}` | usuário | Ordens do item, já ligadas à biblioteca do usuário |
+| `POST /WatchOrder/Request` | usuário | Pede um filme ou temporada no Seerr |
+| `POST /WatchOrder/Request/Status` | usuário | Status no Seerr de várias entradas |
+| `POST /WatchOrder/Manual/Preview` | admin | Resolve as linhas de uma ordem manual |
+| `POST /WatchOrder/Manual/Refs` | admin | Referência estável (TMDB/AniDB) de itens da biblioteca |
+| `GET /WatchOrder/Manual/Search?query=` | admin | Busca no TMDB e no AniList |
+| `GET /WatchOrder/Manual/Playlists` | admin | Playlists do admin que têm itens |
+| `GET /WatchOrder/Manual/ImportList?url=` | admin | Converte uma lista do Trakt ou MDBList em linhas |
+| `GET /WatchOrder/client.js` | anônimo | Script do botão e do modal |
 
-## Testes
+## Desenvolvimento
 
 ```
 dotnet test Jellyfin.Plugin.Watchorderfin.slnx
+dotnet publish Jellyfin.Plugin.Watchorderfin -c Release -o out
 ```
+
+Para testar sem o repositório de plugins, copie `out/Jellyfin.Plugin.Watchorderfin.dll` para
+`<pasta de dados do Jellyfin>/plugins/Watchorderfin/` e reinicie o servidor.
+
+**Publicar uma versão:** crie e envie uma tag. A action `Release` roda os testes, compila, cria a release com o zip e
+adiciona a versão ao `manifest.json`.
+
+```
+git tag v0.9.0
+git push origin v0.9.0
+```
+
+O plano original do projeto e as fontes avaliadas estão em [ESBOCO.md](ESBOCO.md).
+
+## Limitações conhecidas
+
+- **Botão:** depende da estrutura do jellyfin-web, que não é uma API oficial. Uma mudança no jellyfin-web pode esconder
+  o botão.
+- **Cache:** as respostas do TMDB, do AniList, do Wikidata e do Seerr ficam só em memória e se perdem ao reiniciar.
+  Por isso, a primeira abertura depois de um reinício pode levar alguns segundos.
+- **Sem filler:** conta os episódios da biblioteca em ordem absoluta, assumindo um episódio por arquivo. O nome da série
+  no Jellyfin precisa bater com o do site.
+- **anime-offline-database:** não informa o tipo de relação, então o plugin só segue títulos com a mesma primeira
+  palavra.
+- **Ordens manuais e curadas:** são resolvidas de novo a cada abertura de página.
+
+## Licença
+
+GPL-3.0, como o template de plugins do Jellyfin.

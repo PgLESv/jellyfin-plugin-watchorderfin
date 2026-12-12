@@ -1,17 +1,15 @@
 ---
 name: "Watchorderfin"
 guid: "859beff4-73a0-416b-8b79-e6bceec77bab"
-version: "0.1.0.0"
+version: "0.0.0.0" # a action Release usa a versão da tag
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Mostra a ordem para assistir (watch order) de filmes, séries e animes"
 description: >
-  Adiciona um botão Watch Order na página do item, com a ordem de lançamento
-  das coleções do TMDB e as ordens alternativas de episódios (episode groups).
-  Requer o plugin File Transformation para injetar o botão no jellyfin-web.
+  Adiciona um botão Watch Order na página de filmes, séries e animes, com várias ordens por título: coleções e episode groups do TMDB, relações do AniList (com Kitsu, Jikan e anime-offline-database de reserva), séries do Wikidata, ordem sem filler (AnimeFillerList), ordens curadas e ordens manuais com editor visual. O que falta na biblioteca pode ser pedido no Seerr. Requer o plugin File Transformation.
 category: "General"
 owner: "PgLESv"
 artifacts:
 - "Jellyfin.Plugin.Watchorderfin.dll"
 changelog: >
-  Anime: ordem de lançamento pelo AniList, com IDs do AniDB (Shokofin), AniList ou TMDB.
+  Veja as releases em https://github.com/PgLESv/jellyfin-plugin-watchorderfin/releases

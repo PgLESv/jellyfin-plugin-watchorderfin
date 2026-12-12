@@ -1,5 +1,10 @@
 # Watchorderfin: esboço
 
+> **Status (v0.8):** este é o plano original. As fases 1 a 5 estão prontas e a fase 6 está em parte (o filler está
+> feito; o progresso assistido, não). O que existe hoje está descrito no [README](README.md). Ficaram de fora de
+> propósito: a API do AniDB (o plugin só usa os IDs dele, via Shokofin e Fribb), o TVDB (a API é paga) e a leitura
+> automática do Chiaki (sem API; use "Colar uma lista" no editor).
+
 Plugin do Jellyfin que mostra, na página de um filme, série ou anime, um botão **Watch Order**. Ao clicar, abre uma lista ordenada:
 - o item **existe no Jellyfin**: link direto para o item (filme, temporada ou episódio);
 - o item **não existe**: botão **Solicitar no Seerr**.
