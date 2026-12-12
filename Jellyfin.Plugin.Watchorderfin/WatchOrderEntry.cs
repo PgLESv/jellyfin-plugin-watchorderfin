@@ -1,0 +1,42 @@
+namespace Jellyfin.Plugin.Watchorderfin;
+
+/// <summary>
+/// One entry of a watch order.
+/// </summary>
+public sealed class WatchOrderEntry
+{
+    /// <summary>
+    /// Gets or sets the kind: movie or episode.
+    /// </summary>
+    public string Kind { get; set; } = "movie";
+
+    /// <summary>
+    /// Gets or sets the display title.
+    /// </summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the TMDB id: the movie for movies, the series for episodes.
+    /// </summary>
+    public int TmdbId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the season number (episodes only).
+    /// </summary>
+    public int? Season { get; set; }
+
+    /// <summary>
+    /// Gets or sets the episode number (episodes only).
+    /// </summary>
+    public int? Episode { get; set; }
+
+    /// <summary>
+    /// Gets or sets the heading the entry is listed under (e.g. a story arc).
+    /// </summary>
+    public string? Group { get; set; }
+
+    /// <summary>
+    /// Gets or sets the Jellyfin item id, or null when the item is not in the library.
+    /// </summary>
+    public string? JellyfinId { get; set; }
+}

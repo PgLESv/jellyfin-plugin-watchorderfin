@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <title>Watchorderfin</title>
+</head>
+<body>
+    <div id="WatchorderfinConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="WatchorderfinConfigForm">
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TmdbApiKey">Chave da API do TMDB</label>
+                        <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">Chave v3 ou token de leitura v4, em themoviedb.org/settings/api.</div>
+                    </div>
+                    <div class="fieldDescription">
+                        O botão Watch Order é injetado pelo plugin <b>File Transformation</b>. Sem ele, carregue
+                        <code>/WatchOrder/client.js</code> com outro injetor (ex.: JavaScript Injector).
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Salvar</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            var WatchorderfinConfig = {
+                pluginUniqueId: '859beff4-73a0-416b-8b79-e6bceec77bab'
+            };
+
+            document.querySelector('#WatchorderfinConfigPage')
+                .addEventListener('pageshow', function() {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(WatchorderfinConfig.pluginUniqueId).then(function (config) {
+                        document.querySelector('#TmdbApiKey').value = config.TmdbApiKey || '';
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+            document.querySelector('#WatchorderfinConfigForm')
+                .addEventListener('submit', function(e) {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(WatchorderfinConfig.pluginUniqueId).then(function (config) {
+                    config.TmdbApiKey = document.querySelector('#TmdbApiKey').value.trim();
+                    ApiClient.updatePluginConfiguration(WatchorderfinConfig.pluginUniqueId, config).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                    });
+                });
+
+                e.preventDefault();
+                return false;
+            });
+        </script>
+    </div>
+</body>
+</html>

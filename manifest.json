@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "859beff4-73a0-416b-8b79-e6bceec77bab",
+    "name": "Watchorderfin",
+    "overview": "Mostra a ordem para assistir (watch order) de filmes, séries e animes",
+    "description": "Adiciona um botão Watch Order na página do item, com a ordem de lançamento das coleções do TMDB e as ordens alternativas de episódios. Requer o plugin File Transformation.",
+    "owner": "watchorderfin",
+    "category": "General",
+    "versions": []
+  }
+]

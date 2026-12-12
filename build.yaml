@@ -1,0 +1,17 @@
+---
+name: "Watchorderfin"
+guid: "859beff4-73a0-416b-8b79-e6bceec77bab"
+version: "0.1.0.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+overview: "Mostra a ordem para assistir (watch order) de filmes, séries e animes"
+description: >
+  Adiciona um botão Watch Order na página do item, com a ordem de lançamento
+  das coleções do TMDB e as ordens alternativas de episódios (episode groups).
+  Requer o plugin File Transformation para injetar o botão no jellyfin-web.
+category: "General"
+owner: "watchorderfin"
+artifacts:
+- "Jellyfin.Plugin.Watchorderfin.dll"
+changelog: >
+  MVP: TMDB collections e episode groups.

@@ -1,0 +1,56 @@
+name: Release
+
+# Push a tag like v0.1.0 to build, publish a GitHub release and add it to manifest.json.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          # Jellyfin versions have four parts
+          while [ "$(echo "$v" | tr -cd . | wc -c)" -lt 3 ]; do v="$v.0"; done
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "TARGET_ABI=$(sed -n 's/^targetAbi: "\(.*\)"/\1/p' build.yaml)" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: dotnet test Jellyfin.Plugin.Watchorderfin.slnx
+
+      - name: Build
+        run: |
+          dotnet publish Jellyfin.Plugin.Watchorderfin -c Release -o out \
+            -p:Version=$VERSION -p:AssemblyVersion=$VERSION -p:FileVersion=$VERSION
+          zip -j "watchorderfin_$VERSION.zip" out/Jellyfin.Plugin.Watchorderfin.dll
+          echo "CHECKSUM=$(md5sum "watchorderfin_$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "watchorderfin_$VERSION.zip" --generate-notes --title "$GITHUB_REF_NAME"
+
+      - name: Update manifest.json on main
+        run: |
+          git checkout main
+          git pull --ff-only
+          python3 .github/scripts/add_manifest_version.py "$VERSION" "$TARGET_ABI" \
+            "https://github.com/${{ github.repository }}/releases/download/$GITHUB_REF_NAME/watchorderfin_$VERSION.zip" \
+            "$CHECKSUM" "https://github.com/${{ github.repository }}/releases/tag/$GITHUB_REF_NAME"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "manifest: $VERSION"
+          git push origin main
