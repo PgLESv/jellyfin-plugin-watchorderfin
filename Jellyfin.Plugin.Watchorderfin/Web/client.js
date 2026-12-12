@@ -17,6 +17,8 @@
         if (!cache.has(id)) {
             const p = window.ApiClient.getJSON(window.ApiClient.getUrl('WatchOrder/' + id)).catch(() => []);
             cache.set(id, p);
+            // an empty answer may be a temporary AniList rate limit: ask again on the next visit
+            p.then((orders) => { if (!orders.length) cache.delete(id); });
         }
         return cache.get(id);
     }

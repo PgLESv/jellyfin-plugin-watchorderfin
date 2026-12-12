@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -13,7 +14,7 @@ namespace Jellyfin.Plugin.Watchorderfin.Anime;
 /// <summary>
 /// Fetches anime and their relations from the AniList GraphQL API, cached per id.
 /// </summary>
-public class AniListClient
+public sealed class AniListClient : IDisposable
 {
     private const string Query = """
         query ($ids: [Int]) {
@@ -28,11 +29,17 @@ public class AniListClient
         }
         """;
 
-    private static readonly TimeSpan _cacheTtl = TimeSpan.FromHours(24);
+    // relations rarely change; a long TTL keeps us far from the rate limit
+    private static readonly TimeSpan _cacheTtl = TimeSpan.FromDays(7);
 
-    // shortcut: unbounded in-memory cache, lost on restart; move to disk if AniList rate limits (90 req/min) start to bite
+    // AniList allows ~30 requests/min (degraded mode) to 90; stay under the lower bound
+    private static readonly TimeSpan _minInterval = TimeSpan.FromSeconds(2.1);
+
+    // shortcut: unbounded in-memory cache, lost on restart; move to disk if restarts make us hit the rate limit
     private readonly ConcurrentDictionary<int, (DateTime Expires, JsonElement Media)> _cache = new();
+    private readonly SemaphoreSlim _throttle = new(1, 1);
     private readonly IHttpClientFactory _httpClientFactory;
+    private DateTime _nextRequest = DateTime.MinValue;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AniListClient"/> class.
@@ -68,10 +75,7 @@ public class AniListClient
 
         foreach (var chunk in missing.Chunk(50))
         {
-            using var response = await _httpClientFactory.CreateClient()
-                .PostAsJsonAsync(new Uri("https://graphql.anilist.co"), new { query = Query, variables = new { ids = chunk } }, cancellationToken)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
+            using var response = await PostAsync(chunk, cancellationToken).ConfigureAwait(false);
             using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
             foreach (var media in doc.RootElement.GetProperty("data").GetProperty("Page").GetProperty("media").EnumerateArray())
             {
@@ -82,5 +86,53 @@ public class AniListClient
         }
 
         return result;
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => _throttle.Dispose();
+
+    /// <summary>
+    /// Sends one query, spacing requests and backing off after a 429 instead of extending the ban.
+    /// </summary>
+    private async Task<HttpResponseMessage> PostAsync(int[] ids, CancellationToken cancellationToken)
+    {
+        await _throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var wait = _nextRequest - DateTime.UtcNow;
+            if (wait > _minInterval)
+            {
+                // still inside a Retry-After window: fail fast, the TMDB orders are still served
+                throw new HttpRequestException($"AniList rate limited for {wait.TotalSeconds:0}s more");
+            }
+
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+            }
+
+            var response = await _httpClientFactory.CreateClient()
+                .PostAsJsonAsync(new Uri("https://graphql.anilist.co"), new { query = Query, variables = new { ids } }, cancellationToken)
+                .ConfigureAwait(false);
+            _nextRequest = DateTime.UtcNow + _minInterval;
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                _nextRequest = DateTime.UtcNow + (response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(1));
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                using (response)
+                {
+                    response.EnsureSuccessStatusCode();
+                }
+            }
+
+            return response;
+        }
+        finally
+        {
+            _throttle.Release();
+        }
     }
 }
