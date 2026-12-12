@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Jellyfin.Plugin.Watchorderfin.Seerr;
 
 namespace Jellyfin.Plugin.Watchorderfin;
 
@@ -51,4 +52,9 @@ public sealed class WatchOrderEntry
     /// Gets or sets the Jellyfin item id, or null when the item is not in the library.
     /// </summary>
     public string? JellyfinId { get; set; }
+
+    /// <summary>
+    /// Gets or sets what to ask Seerr for; set only for entries missing from the library when Seerr is configured.
+    /// </summary>
+    public SeerrRequest? Request { get; set; }
 }

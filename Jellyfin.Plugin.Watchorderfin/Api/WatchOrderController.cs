@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Watchorderfin.Configuration;
 using Jellyfin.Plugin.Watchorderfin.Manual;
+using Jellyfin.Plugin.Watchorderfin.Seerr;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -26,6 +27,7 @@ public class WatchOrderController : ControllerBase
     private readonly WatchOrderService _service;
     private readonly ILibraryManager _library;
     private readonly IUserManager _users;
+    private readonly SeerrClient _seerr;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WatchOrderController"/> class.
@@ -33,8 +35,10 @@ public class WatchOrderController : ControllerBase
     /// <param name="service">Watch order service.</param>
     /// <param name="library">Library manager.</param>
     /// <param name="users">User manager.</param>
-    public WatchOrderController(WatchOrderService service, ILibraryManager library, IUserManager users)
+    /// <param name="seerr">Seerr client.</param>
+    public WatchOrderController(WatchOrderService service, ILibraryManager library, IUserManager users, SeerrClient seerr)
     {
+        _seerr = seerr;
         _service = service;
         _library = library;
         _users = users;
@@ -140,6 +144,33 @@ public class WatchOrderController : ControllerBase
             .Select(id => (Id: id, Ref: _service.GetManualRef(id, user)))
             .Where(x => x.Ref is not null)
             .Select(x => new { Id = x.Id.ToString("N", System.Globalization.CultureInfo.InvariantCulture), x.Ref!.Value.Ref, x.Ref!.Value.Title }));
+    }
+
+    /// <summary>
+    /// Requests a missing movie or season in Seerr as the current user.
+    /// </summary>
+    /// <param name="request">What to request.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Whether it worked and a message to show.</returns>
+    [HttpPost("Request")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult> RequestMedia([FromBody] SeerrRequest request, CancellationToken cancellationToken)
+    {
+        var user = CurrentUser();
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (request is null || request.MediaType is not ("movie" or "tv") || request.TmdbId <= 0 || request.Season is < 1)
+        {
+            return BadRequest();
+        }
+
+        var (ok, message) = await _seerr.RequestAsync(request, user.Id, cancellationToken).ConfigureAwait(false);
+        return Ok(new { Ok = ok, Message = message });
     }
 
     private Jellyfin.Database.Implementations.Entities.User? CurrentUser()

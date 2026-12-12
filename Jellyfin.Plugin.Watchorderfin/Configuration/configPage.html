@@ -46,7 +46,17 @@
                         <input id="TmdbApiKey" name="TmdbApiKey" type="password" is="emby-input" autocomplete="off" />
                         <div class="fieldDescription">Chave v3 ou token de leitura v4, em themoviedb.org/settings/api.</div>
                     </div>
-                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Salvar chave</span></button>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SeerrUrl">Endereço do Seerr</label>
+                        <input id="SeerrUrl" name="SeerrUrl" type="url" is="emby-input" placeholder="http://10.0.0.5:5055" autocomplete="off" />
+                        <div class="fieldDescription">Opcional. Com isso, o que não está na biblioteca ganha um botão "Solicitar" no Watch Order.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="SeerrApiKey">Chave da API do Seerr</label>
+                        <input id="SeerrApiKey" name="SeerrApiKey" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">Em Seerr → Configurações → Geral. Fica só no servidor. O pedido sai no nome do usuário do Jellyfin que clicou, com as permissões e limites dele no Seerr.</div>
+                    </div>
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Salvar</span></button>
                 </form>
 
                 <h2 style="margin-top:2em">Ordens manuais</h2>
@@ -427,6 +437,8 @@
                     Dashboard.showLoadingMsg();
                     getConfig().then(function (config) {
                         $('#TmdbApiKey').value = config.TmdbApiKey || '';
+                        $('#SeerrUrl').value = config.SeerrUrl || '';
+                        $('#SeerrApiKey').value = config.SeerrApiKey || '';
                         Dashboard.hideLoadingMsg();
                     });
                     // the Watch Order dialog links here with &edit=<order id>
@@ -439,6 +451,8 @@
                     Dashboard.showLoadingMsg();
                     getConfig().then(function (config) {
                         config.TmdbApiKey = $('#TmdbApiKey').value.trim();
+                        config.SeerrUrl = $('#SeerrUrl').value.trim();
+                        config.SeerrApiKey = $('#SeerrApiKey').value.trim();
                         return ApiClient.updatePluginConfiguration(pluginUniqueId, config);
                     }).then(function (result) {
                         Dashboard.processPluginConfigurationUpdateResult(result);

@@ -15,6 +15,16 @@ public class PluginConfiguration : BasePluginConfiguration
     public string TmdbApiKey { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the Seerr (Jellyseerr/Overseerr) base URL, e.g. http://10.0.0.5:5055.
+    /// </summary>
+    public string SeerrUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the Seerr API key. Kept on the server; clients only call the plugin's endpoint.
+    /// </summary>
+    public string SeerrApiKey { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the watch orders written by admins.
     /// </summary>
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "The config page posts JSON, which needs a setter.")]

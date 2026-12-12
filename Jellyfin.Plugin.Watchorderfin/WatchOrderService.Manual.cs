@@ -10,6 +10,7 @@ using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.Watchorderfin.Anime;
 using Jellyfin.Plugin.Watchorderfin.Configuration;
 using Jellyfin.Plugin.Watchorderfin.Manual;
+using Jellyfin.Plugin.Watchorderfin.Seerr;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -54,6 +55,7 @@ public partial class WatchOrderService
                 Kind = "item",
                 Title = line.Title ?? (found is null ? line.Text : Describe(found)),
                 JellyfinId = Id(found),
+                Request = found is null ? ManualRequest(line, animeIds) : null,
             });
         }
 
@@ -246,6 +248,19 @@ public partial class WatchOrderService
             default:
                 return null;
         }
+    }
+
+    private static SeerrRequest? ManualRequest(ManualLine line, AnimeIdMap.Lookup? animeIds)
+    {
+        var number = int.TryParse(line.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        return line.Source switch
+        {
+            "tmdb-movie" => SeerrRequest.Create("movie", number),
+            "tmdb-tv" => SeerrRequest.Create("tv", number, line.Season),
+            "anilist" => AnimeRequest(animeIds?.ByAniList(number)),
+            "anidb" => AnimeRequest(animeIds?.ByAniDb(number)),
+            _ => null,
+        };
     }
 
     private BaseItem? FindSeason(BaseItem series, int number, User user)

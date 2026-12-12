@@ -91,6 +91,33 @@
                     });
                     a.addEventListener('click', close);
                     list.append(a);
+                } else if (entry.Request) {
+                    const ask = el('button', { type: 'button', className: 'wof-btn wof-request', textContent: 'Solicitar' });
+                    const what = entry.Request.Season ? 'temporada ' + entry.Request.Season : entry.Request.MediaType === 'tv' ? 'série' : 'filme';
+                    ask.title = 'Pedir ' + what + ' no Seerr';
+                    ask.addEventListener('click', async () => {
+                        ask.disabled = true;
+                        ask.textContent = '...';
+                        try {
+                            const r = await window.ApiClient.ajax({
+                                type: 'POST',
+                                url: window.ApiClient.getUrl('WatchOrder/Request'),
+                                data: JSON.stringify(entry.Request),
+                                contentType: 'application/json',
+                                dataType: 'json',
+                            });
+                            ask.textContent = r.Message;
+                            ask.title = r.Message;
+                            if (!r.Ok) { ask.disabled = false; ask.classList.add('wof-error'); }
+                        } catch (e) {
+                            ask.textContent = 'Erro';
+                            ask.disabled = false;
+                        }
+                    });
+                    list.append(el('div', { className: 'wof-entry wof-row' }, [
+                        el('span', { className: 'wof-missing', textContent: label + ' (não está na biblioteca)' }),
+                        ask,
+                    ]));
                 } else {
                     list.append(el('div', { className: 'wof-entry wof-missing', textContent: label + ' (não está na biblioteca)' }));
                 }
@@ -247,7 +274,10 @@ a.wof-entry:hover,a.wof-entry:focus{background:#00a4dc33}
 .wof-btn:hover,.wof-btn:focus-visible{background:#4a4a4a}
 .wof-btn-primary{background:#00a4dc}
 .wof-btn:disabled{opacity:.5;cursor:default}
-.wof-status{opacity:.8;font-size:.9em}`,
+.wof-status{opacity:.8;font-size:.9em}
+.wof-row{display:flex;align-items:center;gap:.5em;justify-content:space-between}
+.wof-request{flex:none;padding:.25em .7em;font-size:.85em}
+.wof-error{background:#7a2a2a}`,
     });
     document.head.append(style);
 

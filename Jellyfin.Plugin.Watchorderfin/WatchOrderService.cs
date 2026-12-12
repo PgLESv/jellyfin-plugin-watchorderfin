@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.Watchorderfin.Anime;
+using Jellyfin.Plugin.Watchorderfin.Seerr;
 using Jellyfin.Plugin.Watchorderfin.Tmdb;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
@@ -108,6 +109,14 @@ public partial class WatchOrderService
 
         // admin-written orders come first: they exist because the automatic ones were not enough
         orders.InsertRange(0, GetManualOrders(item, user, animeIds));
+        if (!SeerrClient.Enabled)
+        {
+            foreach (var entry in orders.SelectMany(o => o.Entries))
+            {
+                entry.Request = null;
+            }
+        }
+
         return orders;
     }
 
@@ -295,14 +304,19 @@ public partial class WatchOrderService
                 }
 
                 entry.JellyfinId = found?.Id.ToString("N", CultureInfo.InvariantCulture);
+                entry.Request = found is null ? AnimeRequest(animeIds?.ByAniList(aniListId)) : null;
                 continue;
             }
 
             if (entry.Kind == "movie")
             {
                 entry.JellyfinId = FindByTmdb(BaseItemKind.Movie, entry.TmdbId, user)?.Id.ToString("N", CultureInfo.InvariantCulture);
+                entry.Request = entry.JellyfinId is null ? SeerrRequest.Create("movie", entry.TmdbId) : null;
                 continue;
             }
+
+            // Seerr requests whole seasons; asking for one missing episode requests its season
+            entry.Request = SeerrRequest.Create("tv", entry.TmdbId, entry.Season);
 
             if (!episodesBySeries.TryGetValue(entry.TmdbId, out var episodes))
             {
@@ -313,9 +327,16 @@ public partial class WatchOrderService
             if (entry.Season is int s && entry.Episode is int e && episodes.TryGetValue((s, e), out var ep))
             {
                 entry.JellyfinId = ep.Id.ToString("N", CultureInfo.InvariantCulture);
+                entry.Request = null;
             }
         }
     }
+
+    // shortcut: an anime whose mapping has a TMDB series but no season is not offered, to avoid requesting every season
+    private static SeerrRequest? AnimeRequest(AnimeIds? ids)
+        => ids?.TmdbMovie is int movie ? SeerrRequest.Create("movie", movie)
+            : ids?.TmdbTv is int tv && ids.TmdbSeason is int season ? SeerrRequest.Create("tv", tv, season)
+            : null;
 
     private BaseItem? FindByTmdb(BaseItemKind kind, int tmdbId, User user)
         => _library.GetItemList(new InternalItemsQuery(user)

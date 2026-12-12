@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.Watchorderfin.Anime;
+using Jellyfin.Plugin.Watchorderfin.Seerr;
 using Jellyfin.Plugin.Watchorderfin.Tmdb;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
@@ -17,6 +18,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<TmdbClient>();
         serviceCollection.AddSingleton<AniListClient>();
         serviceCollection.AddSingleton<AnimeIdMap>();
+        serviceCollection.AddSingleton<SeerrClient>();
         serviceCollection.AddSingleton<WatchOrderService>();
         serviceCollection.AddHostedService<ScriptInjector>();
     }
