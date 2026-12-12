@@ -11,8 +11,10 @@ using Jellyfin.Plugin.Watchorderfin.Anime;
 using Jellyfin.Plugin.Watchorderfin.Configuration;
 using Jellyfin.Plugin.Watchorderfin.Manual;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Playlists;
+using MediaBrowser.Model.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Watchorderfin;
@@ -134,6 +136,41 @@ public partial class WatchOrderService
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// Gets the line a manual order stores for a library item, preferring ids that survive a library rebuild
+    /// (TMDB, AniDB) over the Jellyfin item id.
+    /// </summary>
+    /// <param name="itemId">The library item.</param>
+    /// <param name="user">The admin editing the order.</param>
+    /// <returns>The reference and a display title, or null when the item is not visible.</returns>
+    public (string Ref, string Title)? GetManualRef(Guid itemId, User user)
+    {
+        var item = _library.GetItemById(itemId);
+        if (item is null || !item.IsVisible(user))
+        {
+            return null;
+        }
+
+        var series = (item as Episode)?.Series ?? (item as Season)?.Series;
+        var tmdb = Int(item.GetProviderId(MetadataProvider.Tmdb));
+        var seriesTmdb = Int(series?.GetProviderId(MetadataProvider.Tmdb));
+        var aniDb = Int(item.GetProviderId(AniDbProvider));
+        var seriesIsAnime = series?.GetProviderId(AniDbProvider) is not null;
+        var reference = item switch
+        {
+            Movie when tmdb is int id => $"tmdb:movie:{id}",
+            Series when aniDb is int id => $"anidb:{id}",
+            Series when tmdb is int id => $"tmdb:tv:{id}",
+            Season when aniDb is int id => $"anidb:{id}",
+            Season { IndexNumber: int s } when seriesTmdb is int id => $"tmdb:tv:{id} S{s:00}",
+
+            // a Shokofin episode's AniDB id is an episode id, which the order format cannot express
+            Episode { ParentIndexNumber: int s, IndexNumber: int e } when seriesTmdb is int id && !seriesIsAnime => $"tmdb:tv:{id} S{s:00}E{e:00}",
+            _ => "jellyfin:" + Id(item),
+        };
+        return (reference, Describe(item));
     }
 
     private static string? Text(JsonElement e, string name)

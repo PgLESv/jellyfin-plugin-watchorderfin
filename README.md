@@ -14,6 +14,8 @@ Veja o plano completo em [ESBOCO.md](ESBOCO.md).
   (com navegação série → temporada → episódio) ou no TMDB/AniList para o que você não tem, reordene arrastando,
   importe de uma playlist sua ou cole uma lista (`tmdb:movie:N`, `tmdb:tv:N S01E02`, `anilist:N`, `anidb:N`, link do item).
   A ordem aparece em todo item que estiver nela e vem antes das automáticas.
+- **Pelo modal (administradores):** o botão Watch Order aparece em qualquer item; no modal dá para adicionar o item
+  a uma ordem manual (ou criar uma nova), copiar uma ordem automática como manual para ajustá-la, e abrir o editor.
 - Cada entrada leva ao item no Jellyfin, se ele estiver na biblioteca e visível para o usuário.
 
 ## Instalação pelo repositório de plugins

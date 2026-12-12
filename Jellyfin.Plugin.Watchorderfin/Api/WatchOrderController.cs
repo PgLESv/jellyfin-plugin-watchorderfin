@@ -120,6 +120,28 @@ public class WatchOrderController : ControllerBase
         return user is null ? Unauthorized() : Ok(_service.GetOwnPlaylists(user).Select(p => new { p.Id, p.Name }));
     }
 
+    /// <summary>
+    /// Gets the line a manual order stores for each library item, with its title.
+    /// </summary>
+    /// <param name="itemIds">Library item ids.</param>
+    /// <returns>Id, reference and title of each visible item, in the given order.</returns>
+    [HttpPost("Manual/Refs")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult ManualRefs([FromBody] Guid[] itemIds)
+    {
+        var user = CurrentUser();
+        if (user is null || itemIds is null)
+        {
+            return user is null ? Unauthorized() : BadRequest();
+        }
+
+        return Ok(itemIds
+            .Select(id => (Id: id, Ref: _service.GetManualRef(id, user)))
+            .Where(x => x.Ref is not null)
+            .Select(x => new { Id = x.Id.ToString("N", System.Globalization.CultureInfo.InvariantCulture), x.Ref!.Value.Ref, x.Ref!.Value.Title }));
+    }
+
     private Jellyfin.Database.Implementations.Entities.User? CurrentUser()
     {
         var userId = User.Claims.FirstOrDefault(c => c.Type == UserIdClaim)?.Value;

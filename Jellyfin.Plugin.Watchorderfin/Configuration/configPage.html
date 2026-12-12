@@ -159,12 +159,14 @@
 
                 // ---------- list view ----------
 
-                function showList() {
+                function showList(openId) {
                     editing = null;
                     $('#wofEditor').hidden = true;
                     $('#wofListView').hidden = false;
                     getConfig().then(function (config) {
                         var orders = config.ManualOrders || [];
+                        var toOpen = typeof openId === 'string' && orders.find(function (o) { return o.Id === openId; });
+                        if (toOpen) { openEditor(toOpen); return; }
                         var list = $('#wofOrderList');
                         list.replaceChildren();
                         if (!orders.length) list.append(el('div', { className: 'wof-empty', textContent: 'Nenhuma ordem manual ainda.' }));
@@ -178,7 +180,7 @@
                                 btn('Editar', function () { openEditor(o); }),
                                 btn('Excluir', function () {
                                     if (!window.confirm('Excluir a ordem "' + (o.Name || 'Sem nome') + '"?')) return;
-                                    saveOrders(function (all) { return all.filter(function (x) { return x.Id !== o.Id; }); }).then(showList);
+                                    saveOrders(function (all) { return all.filter(function (x) { return x.Id !== o.Id; }); }).then(function () { showList(); });
                                 }, { className: 'wof-btn wof-btn-danger' })
                             ]));
                         });
@@ -258,36 +260,27 @@
                 function addRow(row) {
                     editing.rows.push(row);
                     renderRows();
-                    var rows = $('#wofRows');
-                    rows.lastElementChild.scrollIntoView({ block: 'nearest' });
+                    $('#wofRows').lastElementChild.scrollIntoView({ block: 'nearest' });
                 }
 
                 // ---------- library items -> rows ----------
 
                 function pad(n) { return String(n == null ? 0 : n).padStart(2, '0'); }
 
-                // prefer ids that survive a library rebuild (TMDB/AniDB) over the Jellyfin item id
-                function libraryRow(item, series) {
-                    var ids = item.ProviderIds || {};
-                    var seriesIds = (series && series.ProviderIds) || {};
-                    var ref = 'jellyfin:' + item.Id;
-                    var title = item.Name;
-                    if (item.Type === 'Movie') {
-                        if (ids.Tmdb) ref = 'tmdb:movie:' + ids.Tmdb;
-                        if (item.ProductionYear) title += ' (' + item.ProductionYear + ')';
-                    } else if (item.Type === 'Series') {
-                        if (ids.AniDB) ref = 'anidb:' + ids.AniDB; else if (ids.Tmdb) ref = 'tmdb:tv:' + ids.Tmdb;
-                    } else if (item.Type === 'Season') {
-                        if (ids.AniDB) ref = 'anidb:' + ids.AniDB;
-                        else if (seriesIds.Tmdb && item.IndexNumber != null) ref = 'tmdb:tv:' + seriesIds.Tmdb + ' S' + pad(item.IndexNumber);
-                        title = item.SeriesName + ' - ' + item.Name;
-                    } else if (item.Type === 'Episode') {
-                        if (seriesIds.Tmdb && !seriesIds.AniDB && item.ParentIndexNumber != null && item.IndexNumber != null) {
-                            ref = 'tmdb:tv:' + seriesIds.Tmdb + ' S' + pad(item.ParentIndexNumber) + 'E' + pad(item.IndexNumber);
-                        }
-                        title = item.SeriesName + ' S' + pad(item.ParentIndexNumber) + 'E' + pad(item.IndexNumber) + ' - ' + item.Name;
-                    }
-                    return { ref: ref, title: title, jellyfinId: item.Id, status: 'ok' };
+                // the server picks the stored reference (TMDB/AniDB ids survive a library rebuild, item ids do not)
+                function addLibrary(ids) {
+                    return ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('WatchOrder/Manual/Refs'),
+                        data: JSON.stringify(ids),
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    }).then(function (refs) {
+                        refs.forEach(function (r) { editing.rows.push({ ref: r.Ref, title: r.Title, jellyfinId: r.Id, status: 'ok' }); });
+                        renderRows();
+                        var last = $('#wofRows').lastElementChild;
+                        if (last) last.scrollIntoView({ block: 'nearest' });
+                    });
                 }
 
                 // ---------- search ----------
@@ -317,7 +310,7 @@
                     ApiClient.getEpisodes(series.Id, { seasonId: season.Id, userId: uid(), fields: 'ProviderIds' }).then(function (r) {
                         box.replaceChildren.apply(box, r.Items.map(function (ep) {
                             return resultLine(libraryImage(ep.Id), 'E' + pad(ep.IndexNumber) + ' - ' + ep.Name, season.Name, [
-                                btn('Adicionar', function () { addRow(libraryRow(ep, series)); })
+                                btn('Adicionar', function () { addLibrary([ep.Id]); })
                             ]);
                         }));
                     });
@@ -330,7 +323,7 @@
                             var eps = expandable('Episódios', function (b) { episodesInto(b, series, season); });
                             box.append(resultLine(libraryImage(season.Id), season.Name, series.Name, [
                                 eps.button,
-                                btn('Adicionar', function () { addRow(libraryRow(season, series)); })
+                                btn('Adicionar', function () { addLibrary([season.Id]); })
                             ]), eps.box);
                         });
                     });
@@ -350,7 +343,7 @@
                         if (r.Items.length) box.append(el('div', { className: 'wof-section', textContent: 'Na biblioteca' }));
                         r.Items.forEach(function (item) {
                             shown[item.Id] = true;
-                            var actions = [btn('Adicionar', function () { addRow(libraryRow(item)); })];
+                            var actions = [btn('Adicionar', function () { addLibrary([item.Id]); })];
                             var seasons = null;
                             if (item.Type === 'Series') {
                                 seasons = expandable('Temporadas', function (b) { seasonsInto(b, item); });
@@ -394,9 +387,8 @@
                 $('#wofImportPlaylist').addEventListener('click', function () {
                     var id = $('#wofPlaylist').value;
                     if (!id) return;
-                    ApiClient.getJSON(ApiClient.getUrl('Playlists/' + id + '/Items', { UserId: uid(), Fields: 'ProviderIds,ProductionYear' })).then(function (r) {
-                        r.Items.forEach(function (item) { editing.rows.push(libraryRow(item)); });
-                        renderRows();
+                    ApiClient.getJSON(ApiClient.getUrl('Playlists/' + id + '/Items', { UserId: uid() })).then(function (r) {
+                        addLibrary(r.Items.map(function (item) { return item.Id; }));
                     });
                 });
 
@@ -419,7 +411,7 @@
                 });
 
                 $('#wofNew').addEventListener('click', function () { openEditor({}); });
-                $('#wofCancel').addEventListener('click', showList);
+                $('#wofCancel').addEventListener('click', function () { showList(); });
                 $('#wofSave').addEventListener('click', function () {
                     var name = $('#wofName').value.trim();
                     if (!name) { $('#wofName').focus(); window.alert('Dê um nome para a ordem.'); return; }
@@ -428,7 +420,7 @@
                         var i = all.findIndex(function (x) { return x.Id === order.Id; });
                         if (i >= 0) all[i] = order; else all.push(order);
                         return all;
-                    }).then(showList);
+                    }).then(function () { showList(); });
                 });
 
                 page.addEventListener('pageshow', function () {
@@ -437,7 +429,9 @@
                         $('#TmdbApiKey').value = config.TmdbApiKey || '';
                         Dashboard.hideLoadingMsg();
                     });
-                    showList();
+                    // the Watch Order dialog links here with &edit=<order id>
+                    var edit = new URLSearchParams(window.location.hash.split('?')[1] || '').get('edit');
+                    showList(edit);
                 });
 
                 $('#WatchorderfinConfigForm').addEventListener('submit', function (e) {
