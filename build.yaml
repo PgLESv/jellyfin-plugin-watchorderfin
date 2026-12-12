@@ -10,7 +10,7 @@ description: >
   das coleções do TMDB e as ordens alternativas de episódios (episode groups).
   Requer o plugin File Transformation para injetar o botão no jellyfin-web.
 category: "General"
-owner: "watchorderfin"
+owner: "PgLESv"
 artifacts:
 - "Jellyfin.Plugin.Watchorderfin.dll"
 changelog: >

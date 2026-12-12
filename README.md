@@ -9,7 +9,24 @@ Veja o plano completo em [ESBOCO.md](ESBOCO.md).
 - **Séries:** ordens alternativas de episódios do TMDB (episode groups: Absolute, DVD, Story arc...).
 - Cada entrada leva ao item no Jellyfin, se ele estiver na biblioteca e visível para o usuário.
 
-## Instalação para teste
+## Instalação pelo repositório de plugins
+
+1. Instale o plugin **File Transformation** (https://github.com/IAmParadox27/jellyfin-plugin-file-transformation).
+2. Em *Painel > Plugins > Repositórios*, adicione:
+   ```
+   https://raw.githubusercontent.com/PgLESv/jellyfin-plugin-watchorderfin/main/manifest.json
+   ```
+3. Instale **Watchorderfin** no catálogo, reinicie o servidor e cole a chave do TMDB na configuração do plugin.
+
+## Publicar uma versão
+
+```
+git tag v0.2.0
+git push origin v0.2.0
+```
+A action `Release` testa, compila, cria a release com o zip e adiciona a versão ao `manifest.json`.
+
+## Instalação manual (desenvolvimento)
 
 1. Instale o plugin **File Transformation** (veja o repositório de plugins em https://github.com/IAmParadox27/jellyfin-plugin-file-transformation).
    Ele injeta o script do botão no jellyfin-web.
