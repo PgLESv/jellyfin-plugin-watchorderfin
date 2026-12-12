@@ -14,4 +14,4 @@ owner: "PgLESv"
 artifacts:
 - "Jellyfin.Plugin.Watchorderfin.dll"
 changelog: >
-  MVP: TMDB collections e episode groups.
+  Anime: ordem de lançamento pelo AniList, com IDs do AniDB (Shokofin), AniList ou TMDB.

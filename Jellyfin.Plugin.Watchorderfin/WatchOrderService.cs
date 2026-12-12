@@ -6,12 +6,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Plugin.Watchorderfin.Anime;
 using Jellyfin.Plugin.Watchorderfin.Tmdb;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Watchorderfin;
 
@@ -23,18 +25,31 @@ public class WatchOrderService
     // a show can have many episode groups; fetching each costs one TMDB call
     private const int MaxEpisodeGroups = 10;
 
+    // provider ids set by Shokofin (AniDB) and the AniList metadata plugin
+    private const string AniDbProvider = "AniDB";
+    private const string AniListProvider = "AniList";
+
     private readonly TmdbClient _tmdb;
+    private readonly AniListClient _aniList;
+    private readonly AnimeIdMap _animeIds;
     private readonly ILibraryManager _library;
+    private readonly ILogger<WatchOrderService> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WatchOrderService"/> class.
     /// </summary>
     /// <param name="tmdb">TMDB client.</param>
+    /// <param name="aniList">AniList client.</param>
+    /// <param name="animeIds">Anime id mapping.</param>
     /// <param name="library">Library manager.</param>
-    public WatchOrderService(TmdbClient tmdb, ILibraryManager library)
+    /// <param name="logger">Logger.</param>
+    public WatchOrderService(TmdbClient tmdb, AniListClient aniList, AnimeIdMap animeIds, ILibraryManager library, ILogger<WatchOrderService> logger)
     {
         _tmdb = tmdb;
+        _aniList = aniList;
+        _animeIds = animeIds;
         _library = library;
+        _logger = logger;
     }
 
     /// <summary>
@@ -47,6 +62,24 @@ public class WatchOrderService
     public async Task<IReadOnlyList<WatchOrder>> GetOrdersAsync(BaseItem item, User user, CancellationToken cancellationToken)
     {
         var orders = new List<WatchOrder>();
+        var animeIds = await _animeIds.GetAsync(cancellationToken).ConfigureAwait(false);
+        if (animeIds is not null && FindAniListId(item, animeIds) is int aniListId)
+        {
+            try
+            {
+                var anime = await AnimeOrders.BuildAsync(aniListId, ids => _aniList.GetMediaAsync(ids, cancellationToken)).ConfigureAwait(false);
+                if (anime is not null)
+                {
+                    orders.Add(anime);
+                }
+            }
+            catch (System.Net.Http.HttpRequestException ex)
+            {
+                // AniList down or rate limited: still answer with the TMDB orders
+                _logger.LogWarning(ex, "Watchorderfin: AniList request failed for {AniListId}", aniListId);
+            }
+        }
+
         switch (item)
         {
             case Movie or BoxSet:
@@ -69,7 +102,7 @@ public class WatchOrderService
 
         foreach (var order in orders)
         {
-            Resolve(order, user);
+            Resolve(order, user, animeIds);
         }
 
         return orders;
@@ -123,12 +156,97 @@ public class WatchOrderService
         return orders;
     }
 
-    private void Resolve(WatchOrder order, User user)
+    private static int? Int(string? value)
+        => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : null;
+
+    /// <summary>
+    /// Finds the AniList id of an item: by AniDB id (Shokofin), AniList id, then TMDB id via the mapping.
+    /// </summary>
+    private static int? FindAniListId(BaseItem item, AnimeIdMap.Lookup ids)
+    {
+        // an episode's own AniDB id is an episode id; the anime is its season (or series)
+        var target = item is Episode episode ? (BaseItem?)episode.Season ?? episode.Series : item;
+        var series = target as Series ?? (target as Season)?.Series;
+        foreach (var candidate in new[] { target, series })
+        {
+            if (candidate is null)
+            {
+                continue;
+            }
+
+            if (Int(candidate.GetProviderId(AniDbProvider)) is int aniDb && ids.ByAniDb(aniDb) is { } byAniDb)
+            {
+                return byAniDb.AniList;
+            }
+
+            if (Int(candidate.GetProviderId(AniListProvider)) is int aniList)
+            {
+                return aniList;
+            }
+        }
+
+        return target switch
+        {
+            Movie when TryTmdbId(target, out var movie) => ids.ByTmdbMovie(movie)?.AniList,
+            Season season when season.Series is not null && TryTmdbId(season.Series, out var tv) => ids.ByTmdbTv(tv, season.IndexNumber)?.AniList,
+            Series when TryTmdbId(target, out var tv) => ids.ByTmdbTv(tv, null)?.AniList,
+            _ => null,
+        };
+    }
+
+    private BaseItem? FindAnime(int aniListId, AnimeIdMap.Lookup? lookup, User user)
+    {
+        var ids = lookup?.ByAniList(aniListId);
+        var providerIds = new Dictionary<string, string> { [AniListProvider] = aniListId.ToString(CultureInfo.InvariantCulture) };
+        if (ids?.AniDb is int aniDb)
+        {
+            providerIds[AniDbProvider] = aniDb.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // Shokofin gives a series and its first season the same AniDB id: prefer the series
+        var byAnimeId = _library.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = [BaseItemKind.Series, BaseItemKind.Movie, BaseItemKind.Season],
+            Recursive = true,
+            HasAnyProviderId = providerIds,
+        }).MinBy(i => i switch { Series => 0, Movie => 1, _ => 2 });
+        if (byAnimeId is not null)
+        {
+            return byAnimeId;
+        }
+
+        if (ids?.TmdbMovie is int movie)
+        {
+            return FindByTmdb(BaseItemKind.Movie, movie, user);
+        }
+
+        if (ids?.TmdbTv is int tv && FindByTmdb(BaseItemKind.Series, tv, user) is Series series)
+        {
+            return (ids.TmdbSeason is int number
+                ? _library.GetItemList(new InternalItemsQuery(user)
+                {
+                    IncludeItemTypes = [BaseItemKind.Season],
+                    ParentId = series.Id,
+                    IndexNumber = number,
+                }) is [var season, ..] ? season : null
+                : null) ?? series;
+        }
+
+        return null;
+    }
+
+    private void Resolve(WatchOrder order, User user, AnimeIdMap.Lookup? animeIds)
     {
         // episodes of the same series are loaded once, keyed by (season, episode)
         var episodesBySeries = new Dictionary<int, Dictionary<(int Season, int Episode), BaseItem>>();
         foreach (var entry in order.Entries)
         {
+            if (entry.AniListId is int aniListId)
+            {
+                entry.JellyfinId = FindAnime(aniListId, animeIds, user)?.Id.ToString("N", CultureInfo.InvariantCulture);
+                continue;
+            }
+
             if (entry.Kind == "movie")
             {
                 entry.JellyfinId = FindByTmdb(BaseItemKind.Movie, entry.TmdbId, user)?.Id.ToString("N", CultureInfo.InvariantCulture);

@@ -3,10 +3,13 @@
 Plugin do Jellyfin (12.4+) que adiciona um botão **Watch Order** na página de filmes, séries e episódios.
 Veja o plano completo em [ESBOCO.md](ESBOCO.md).
 
-## MVP (o que já faz)
+## O que já faz
 
 - **Filmes / coleções:** ordem de lançamento da coleção do TMDB a que o filme pertence.
 - **Séries:** ordens alternativas de episódios do TMDB (episode groups: Absolute, DVD, Story arc...).
+- **Anime:** ordem de lançamento da franquia pelas relações do AniList (prequel, sequel, parent, side story).
+  O anime é identificado pelo ID do AniDB (Shokofin), do AniList ou do TMDB, usando o mapeamento
+  [Fribb/anime-lists](https://github.com/Fribb/anime-lists) (baixado e guardado na pasta do plugin, atualizado semanalmente).
 - Cada entrada leva ao item no Jellyfin, se ele estiver na biblioteca e visível para o usuário.
 
 ## Instalação pelo repositório de plugins

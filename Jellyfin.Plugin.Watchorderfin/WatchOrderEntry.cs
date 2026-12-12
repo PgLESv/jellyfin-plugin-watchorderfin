@@ -6,9 +6,14 @@ namespace Jellyfin.Plugin.Watchorderfin;
 public sealed class WatchOrderEntry
 {
     /// <summary>
-    /// Gets or sets the kind: movie or episode.
+    /// Gets or sets the kind: movie, episode or anime (one AniList entry: a season, movie, OVA...).
     /// </summary>
     public string Kind { get; set; } = "movie";
+
+    /// <summary>
+    /// Gets or sets the AniList id (anime only).
+    /// </summary>
+    public int? AniListId { get; set; }
 
     /// <summary>
     /// Gets or sets the display title.
