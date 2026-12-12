@@ -9,4 +9,6 @@ namespace Jellyfin.Plugin.Watchorderfin.Anime;
 /// <param name="TmdbMovie">TMDB movie id, when the anime is a movie.</param>
 /// <param name="TmdbSeason">TMDB season number inside <paramref name="TmdbTv"/>.</param>
 /// <param name="TmdbSeasonUncertain">Whether the mapping gives the same TMDB season to anime in different TVDB seasons.</param>
-internal sealed record AnimeIds(int AniList, int? AniDb, int? TmdbTv, int? TmdbMovie, int? TmdbSeason, bool TmdbSeasonUncertain = false);
+/// <param name="Mal">MyAnimeList id (Jikan).</param>
+/// <param name="Kitsu">Kitsu id.</param>
+internal sealed record AnimeIds(int AniList, int? AniDb, int? TmdbTv, int? TmdbMovie, int? TmdbSeason, bool TmdbSeasonUncertain = false, int? Mal = null, int? Kitsu = null);

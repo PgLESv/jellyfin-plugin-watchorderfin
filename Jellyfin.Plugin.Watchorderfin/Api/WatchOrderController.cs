@@ -5,6 +5,7 @@ using System.Net.Mime;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Watchorderfin.Configuration;
+using Jellyfin.Plugin.Watchorderfin.Lists;
 using Jellyfin.Plugin.Watchorderfin.Manual;
 using Jellyfin.Plugin.Watchorderfin.Seerr;
 using MediaBrowser.Controller.Library;
@@ -28,6 +29,7 @@ public class WatchOrderController : ControllerBase
     private readonly ILibraryManager _library;
     private readonly IUserManager _users;
     private readonly SeerrClient _seerr;
+    private readonly ListImporter _lists;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WatchOrderController"/> class.
@@ -36,8 +38,10 @@ public class WatchOrderController : ControllerBase
     /// <param name="library">Library manager.</param>
     /// <param name="users">User manager.</param>
     /// <param name="seerr">Seerr client.</param>
-    public WatchOrderController(WatchOrderService service, ILibraryManager library, IUserManager users, SeerrClient seerr)
+    /// <param name="lists">Trakt/MDBList importer.</param>
+    public WatchOrderController(WatchOrderService service, ILibraryManager library, IUserManager users, SeerrClient seerr, ListImporter lists)
     {
+        _lists = lists;
         _seerr = seerr;
         _service = service;
         _library = library;
@@ -198,6 +202,21 @@ public class WatchOrderController : ControllerBase
         }
 
         return statuses;
+    }
+
+    /// <summary>
+    /// Converts a Trakt or MDBList list into manual order lines.
+    /// </summary>
+    /// <param name="url">The list URL.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The lines, or an error message.</returns>
+    [HttpGet("Manual/ImportList")]
+    [Authorize(Policy = "RequiresElevation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ImportList([FromQuery] string url, CancellationToken cancellationToken)
+    {
+        var (lines, error) = await _lists.ImportAsync(url, cancellationToken).ConfigureAwait(false);
+        return Ok(new { Lines = lines, Error = error });
     }
 
     private Jellyfin.Database.Implementations.Entities.User? CurrentUser()

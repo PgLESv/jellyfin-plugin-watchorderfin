@@ -10,6 +10,17 @@ Veja o plano completo em [ESBOCO.md](ESBOCO.md).
 - **Anime:** ordem de lançamento da franquia pelas relações do AniList (prequel, sequel, parent, side story).
   O anime é identificado pelo ID do AniDB (Shokofin), do AniList ou do TMDB, usando o mapeamento
   [Fribb/anime-lists](https://github.com/Fribb/anime-lists) (baixado e guardado na pasta do plugin, atualizado semanalmente).
+- **Fallbacks de anime:** se o AniList falhar (limite ou fora do ar), as relações vêm do Kitsu, depois do Jikan
+  (MyAnimeList) e por último do anime-offline-database (baixado só nesse caso, ~60 MB, sem tipo de relação: só segue
+  títulos com a mesma primeira palavra).
+- **Wikidata:** franquias pela propriedade "parte da série" (P179) e o número de ordem, inclusive misturando filmes e
+  séries (ex.: MCU). Não aparece quando repete a coleção do TMDB.
+- **Sem filler (AnimeFillerList):** para animes que o site lista, uma ordem só com episódios canônicos e mistos,
+  ligados pela numeração absoluta da biblioteca. O site não tem API: é leitura do HTML, que pode quebrar.
+- **Ordens curadas:** o plugin baixa uma vez por dia `curated/orders.json` deste repositório (MCU e Star Wars em
+  ordem cronológica, por enquanto), no mesmo formato das ordens manuais. A URL é configurável; vazia desliga.
+- **Listas do Trakt e MDBList:** no editor, cole o link de uma lista pública e os itens viram entradas da ordem
+  (precisa do Client ID do Trakt ou da chave do MDBList).
 - **Ordem manual:** em *Painel > Plugins > Watchorderfin*, crie ordens num editor visual: busque na biblioteca
   (com navegação série → temporada → episódio) ou no TMDB/AniList para o que você não tem, reordene arrastando,
   importe de uma playlist sua ou cole uma lista (`tmdb:movie:N`, `tmdb:tv:N S01E02`, `anilist:N`, `anidb:N`, link do item).

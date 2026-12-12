@@ -56,6 +56,21 @@
                         <input id="SeerrApiKey" name="SeerrApiKey" type="password" is="emby-input" autocomplete="off" />
                         <div class="fieldDescription">Em Seerr → Configurações → Geral. Fica só no servidor. O pedido sai no nome do usuário do Jellyfin que clicou, com as permissões e limites dele no Seerr.</div>
                     </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TraktClientId">Client ID do Trakt</label>
+                        <input id="TraktClientId" name="TraktClientId" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">Opcional, para importar listas do Trakt. Crie um app em trakt.tv/oauth/applications.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MdbListApiKey">Chave da API do MDBList</label>
+                        <input id="MdbListApiKey" name="MdbListApiKey" type="password" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">Opcional, para importar listas do MDBList. Fica em mdblist.com/preferences.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="CuratedUrl">URL das ordens curadas</label>
+                        <input id="CuratedUrl" name="CuratedUrl" type="url" is="emby-input" autocomplete="off" />
+                        <div class="fieldDescription">Arquivo JSON com ordens prontas (cronológicas, crossovers), baixado uma vez por dia. Deixe vazio para desligar.</div>
+                    </div>
                     <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Salvar</span></button>
                 </form>
 
@@ -87,6 +102,16 @@
                             <select id="wofPlaylist" class="wof-text wof-grow" aria-label="Playlist"></select>
                             <button type="button" id="wofImportPlaylist" class="wof-btn">Adicionar itens</button>
                         </div>
+                    </details>
+                    <details>
+                        <summary>Importar lista do Trakt ou MDBList</summary>
+                        <div class="fieldDescription">Cole o link de uma lista pública, como <code>https://trakt.tv/users/usuario/lists/nome</code>
+                            ou <code>https://mdblist.com/lists/usuario/nome</code>. Precisa da chave do site configurada acima.</div>
+                        <div class="wof-card">
+                            <input id="wofListUrl" class="wof-text wof-grow" type="url" placeholder="https://trakt.tv/users/.../lists/..." aria-label="Link da lista" />
+                            <button type="button" id="wofImportList" class="wof-btn">Adicionar itens</button>
+                        </div>
+                        <div id="wofListError" class="fieldDescription" role="status"></div>
                     </details>
                     <details>
                         <summary>Colar uma lista (Chiaki, wiki, Reddit...)</summary>
@@ -402,6 +427,25 @@
                     });
                 });
 
+                $('#wofImportList').addEventListener('click', function () {
+                    var url = $('#wofListUrl').value.trim();
+                    if (!url) return;
+                    var button = this;
+                    button.disabled = true;
+                    $('#wofListError').textContent = 'Lendo a lista...';
+                    ApiClient.getJSON(ApiClient.getUrl('WatchOrder/Manual/ImportList', { url: url })).then(function (r) {
+                        if (r.Error) { $('#wofListError').textContent = r.Error; return null; }
+                        $('#wofListError').textContent = r.Lines.length + ' itens adicionados.';
+                        return preview(r.Lines.join('\n')).then(function (rows) {
+                            editing.rows = editing.rows.concat(rows);
+                            $('#wofListUrl').value = '';
+                            renderRows();
+                        });
+                    }).catch(function () {
+                        $('#wofListError').textContent = 'Não foi possível ler a lista.';
+                    }).then(function () { button.disabled = false; });
+                });
+
                 $('#wofImportPaste').addEventListener('click', function () {
                     var text = $('#wofPaste').value;
                     if (!text.trim()) return;
@@ -439,6 +483,9 @@
                         $('#TmdbApiKey').value = config.TmdbApiKey || '';
                         $('#SeerrUrl').value = config.SeerrUrl || '';
                         $('#SeerrApiKey').value = config.SeerrApiKey || '';
+                        $('#CuratedUrl').value = config.CuratedUrl || '';
+                        $('#TraktClientId').value = config.TraktClientId || '';
+                        $('#MdbListApiKey').value = config.MdbListApiKey || '';
                         Dashboard.hideLoadingMsg();
                     });
                     // the Watch Order dialog links here with &edit=<order id>
@@ -453,6 +500,9 @@
                         config.TmdbApiKey = $('#TmdbApiKey').value.trim();
                         config.SeerrUrl = $('#SeerrUrl').value.trim();
                         config.SeerrApiKey = $('#SeerrApiKey').value.trim();
+                        config.CuratedUrl = $('#CuratedUrl').value.trim();
+                        config.TraktClientId = $('#TraktClientId').value.trim();
+                        config.MdbListApiKey = $('#MdbListApiKey').value.trim();
                         return ApiClient.updatePluginConfiguration(pluginUniqueId, config);
                     }).then(function (result) {
                         Dashboard.processPluginConfigurationUpdateResult(result);

@@ -7,8 +7,11 @@ using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Plugin.Watchorderfin.Anime;
+using Jellyfin.Plugin.Watchorderfin.Curated;
+using Jellyfin.Plugin.Watchorderfin.Filler;
 using Jellyfin.Plugin.Watchorderfin.Seerr;
 using Jellyfin.Plugin.Watchorderfin.Tmdb;
+using Jellyfin.Plugin.Watchorderfin.Wikidata;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -33,7 +36,11 @@ public partial class WatchOrderService
 
     private readonly TmdbClient _tmdb;
     private readonly AniListClient _aniList;
+    private readonly AnimeSources _animeSources;
     private readonly AnimeIdMap _animeIds;
+    private readonly CuratedOrders _curated;
+    private readonly WikidataOrders _wikidata;
+    private readonly FillerList _filler;
     private readonly ILibraryManager _library;
     private readonly ILogger<WatchOrderService> _logger;
 
@@ -42,14 +49,22 @@ public partial class WatchOrderService
     /// </summary>
     /// <param name="tmdb">TMDB client.</param>
     /// <param name="aniList">AniList client.</param>
+    /// <param name="animeSources">Anime relations with fallbacks.</param>
     /// <param name="animeIds">Anime id mapping.</param>
+    /// <param name="curated">Curated orders.</param>
+    /// <param name="wikidata">Wikidata series orders.</param>
+    /// <param name="filler">AnimeFillerList scraper.</param>
     /// <param name="library">Library manager.</param>
     /// <param name="logger">Logger.</param>
-    public WatchOrderService(TmdbClient tmdb, AniListClient aniList, AnimeIdMap animeIds, ILibraryManager library, ILogger<WatchOrderService> logger)
+    public WatchOrderService(TmdbClient tmdb, AniListClient aniList, AnimeSources animeSources, AnimeIdMap animeIds, CuratedOrders curated, WikidataOrders wikidata, FillerList filler, ILibraryManager library, ILogger<WatchOrderService> logger)
     {
         _tmdb = tmdb;
         _aniList = aniList;
+        _animeSources = animeSources;
         _animeIds = animeIds;
+        _curated = curated;
+        _wikidata = wikidata;
+        _filler = filler;
         _library = library;
         _logger = logger;
     }
@@ -69,7 +84,7 @@ public partial class WatchOrderService
         {
             try
             {
-                var anime = await AnimeOrders.BuildAsync(aniListId, ids => _aniList.GetMediaAsync(ids, cancellationToken)).ConfigureAwait(false);
+                var anime = await AnimeOrders.BuildAsync(aniListId, ids => _animeSources.GetMediaAsync(ids, animeIds, cancellationToken)).ConfigureAwait(false);
                 if (anime is not null)
                 {
                     orders.Add(anime);
@@ -102,13 +117,17 @@ public partial class WatchOrderService
                 break;
         }
 
+        await AddWikidataAsync(item, orders, cancellationToken).ConfigureAwait(false);
         foreach (var order in orders)
         {
             Resolve(order, user, animeIds);
         }
 
+        await AddFillerAsync(item, user, orders, cancellationToken).ConfigureAwait(false);
+
         // admin-written orders come first: they exist because the automatic ones were not enough
-        orders.InsertRange(0, GetManualOrders(item, user, animeIds));
+        var curated = await _curated.GetAsync(cancellationToken).ConfigureAwait(false);
+        orders.InsertRange(0, GetManualOrders(item, user, animeIds, curated));
         if (!SeerrClient.Enabled)
         {
             foreach (var entry in orders.SelectMany(o => o.Entries))
@@ -119,6 +138,86 @@ public partial class WatchOrderService
 
         return orders;
     }
+
+    private async Task AddWikidataAsync(BaseItem item, List<WatchOrder> orders, CancellationToken cancellationToken)
+    {
+        var series = item as Series ?? (item as Season)?.Series ?? (item as Episode)?.Series;
+        var (type, target) = item is Movie ? ("movie", item) : ("tv", (BaseItem?)series);
+        if (target is null || !TryTmdbId(target, out var tmdbId))
+        {
+            return;
+        }
+
+        try
+        {
+            var collections = orders.Where(o => o.Source == "TMDB collection").Select(o => o.Entries.Select(e => e.TmdbId).ToHashSet()).ToList();
+
+            // a Wikidata series with the same movies as the TMDB collection adds nothing
+            orders.AddRange((await _wikidata.GetAsync(type, tmdbId, cancellationToken).ConfigureAwait(false))
+                .Where(w => !collections.Any(c => w.Entries.All(e => e.Kind == "movie") && c.SetEquals(w.Entries.Select(e => e.TmdbId))))
+                .Select(w => w with { Entries = w.Entries.Select(Clone).ToList() }));
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or System.Text.Json.JsonException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Watchorderfin: Wikidata request failed for {Type} {TmdbId}", type, tmdbId);
+        }
+    }
+
+    private async Task AddFillerAsync(BaseItem item, User user, List<WatchOrder> orders, CancellationToken cancellationToken)
+    {
+        var series = item as Series ?? (item as Season)?.Series ?? (item as Episode)?.Series;
+        if (series is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await _filler.FindAsync([series.Name, series.OriginalTitle], cancellationToken).ConfigureAwait(false) is not var (show, episodes)
+                || !episodes.Any(e => e.IsFiller))
+            {
+                return;
+            }
+
+            // the site numbers episodes absolutely: count the library's regular episodes in season order
+            // shortcut: a file holding two episodes (IndexNumberEnd) shifts the count after it; handle it if a library has them
+            var library = _library.GetItemList(new InternalItemsQuery(user)
+            {
+                IncludeItemTypes = [BaseItemKind.Episode],
+                AncestorIds = [series.Id],
+                Recursive = true,
+            })
+                .OfType<Episode>()
+                .Where(e => e.ParentIndexNumber is > 0 && e.IndexNumber is not null)
+                .OrderBy(e => e.ParentIndexNumber)
+                .ThenBy(e => e.IndexNumber)
+                .ToList();
+            var entries = episodes.Where(e => !e.IsFiller).Select(e => new WatchOrderEntry
+            {
+                Kind = "episode",
+                Title = string.Create(CultureInfo.InvariantCulture, $"{e.Number}. {e.Title}{(e.IsMixed ? " (canon + filler)" : string.Empty)}"),
+                JellyfinId = e.Number <= library.Count ? library[e.Number - 1].Id.ToString("N", CultureInfo.InvariantCulture) : null,
+            }).ToList();
+            orders.Add(new WatchOrder("filler-" + series.Id.ToString("N", CultureInfo.InvariantCulture), $"Sem filler: {show}", "AnimeFillerList", entries));
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Watchorderfin: AnimeFillerList request failed for {Series}", series.Name);
+        }
+    }
+
+    // cached orders are shared between users: resolve a copy, never the cached entries
+    private static WatchOrderEntry Clone(WatchOrderEntry e) => new()
+    {
+        Kind = e.Kind,
+        AniListId = e.AniListId,
+        Title = e.Title,
+        TmdbId = e.TmdbId,
+        Season = e.Season,
+        Episode = e.Episode,
+        Group = e.Group,
+        RelatedAniListIds = e.RelatedAniListIds,
+    };
 
     private static bool TryTmdbId(BaseItem item, out int id)
         => int.TryParse(item.GetProviderId(MetadataProvider.Tmdb), NumberStyles.None, CultureInfo.InvariantCulture, out id);
@@ -305,6 +404,15 @@ public partial class WatchOrderService
 
                 entry.JellyfinId = found?.Id.ToString("N", CultureInfo.InvariantCulture);
                 entry.Request = found is null ? AnimeRequest(animeIds?.ByAniList(aniListId)) : null;
+                continue;
+            }
+
+            if (entry.Kind == "series")
+            {
+                var found = FindByTmdb(BaseItemKind.Series, entry.TmdbId, user);
+                entry.JellyfinId = found?.Id.ToString("N", CultureInfo.InvariantCulture);
+                entry.Title = found is not null && entry.Title.StartsWith('(') ? found.Name : entry.Title;
+                entry.Request = found is null ? SeerrRequest.Create("tv", entry.TmdbId) : null;
                 continue;
             }
 

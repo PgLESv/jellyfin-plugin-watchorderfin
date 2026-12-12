@@ -128,7 +128,7 @@ public sealed class AnimeIdMap : IDisposable
                 }
             }
 
-            all.Add(new AnimeIds(aniList, Int(e, "anidb_id"), tv, movie, season));
+            all.Add(new AnimeIds(aniList, Int(e, "anidb_id"), tv, movie, season, Mal: Int(e, "mal_id"), Kitsu: Int(e, "kitsu_id")));
         }
 
         // several TVDB seasons mapped to one TMDB season usually means a stale TMDB season (e.g. every Oshi no Ko
@@ -150,6 +150,8 @@ public sealed class AnimeIdMap : IDisposable
         private readonly Dictionary<int, AnimeIds> _byAniDb = new();
         private readonly Dictionary<int, AnimeIds> _byTmdbMovie = new();
         private readonly Dictionary<int, List<AnimeIds>> _byTmdbTv = new();
+        private readonly Dictionary<int, AnimeIds> _byMal = new();
+        private readonly Dictionary<int, AnimeIds> _byKitsu = new();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="Lookup"/> class.
@@ -163,6 +165,16 @@ public sealed class AnimeIdMap : IDisposable
                 if (a.AniDb is int aniDb)
                 {
                     _byAniDb.TryAdd(aniDb, a);
+                }
+
+                if (a.Mal is int mal)
+                {
+                    _byMal.TryAdd(mal, a);
+                }
+
+                if (a.Kitsu is int kitsu)
+                {
+                    _byKitsu.TryAdd(kitsu, a);
                 }
 
                 if (a.TmdbMovie is int movie)
@@ -191,6 +203,16 @@ public sealed class AnimeIdMap : IDisposable
         /// <param name="id">AniDB id.</param>
         /// <returns>The ids, or null.</returns>
         public AnimeIds? ByAniDb(int id) => _byAniDb.GetValueOrDefault(id);
+
+        /// <summary>Finds by MyAnimeList id.</summary>
+        /// <param name="id">MyAnimeList id.</param>
+        /// <returns>The ids, or null.</returns>
+        public AnimeIds? ByMal(int id) => _byMal.GetValueOrDefault(id);
+
+        /// <summary>Finds by Kitsu id.</summary>
+        /// <param name="id">Kitsu id.</param>
+        /// <returns>The ids, or null.</returns>
+        public AnimeIds? ByKitsu(int id) => _byKitsu.GetValueOrDefault(id);
 
         /// <summary>Finds by TMDB movie id.</summary>
         /// <param name="id">TMDB movie id.</param>

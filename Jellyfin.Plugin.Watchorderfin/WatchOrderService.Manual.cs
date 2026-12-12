@@ -37,7 +37,7 @@ public partial class WatchOrderService
     public async Task<(WatchOrder Order, List<(BaseItem? Item, string? Error)> Lines)> PreviewManualAsync(ManualOrder manual, User user, CancellationToken cancellationToken)
         => BuildManual(manual, user, await _animeIds.GetAsync(cancellationToken).ConfigureAwait(false));
 
-    private (WatchOrder Order, List<(BaseItem? Item, string? Error)> Lines) BuildManual(ManualOrder manual, User user, AnimeIdMap.Lookup? animeIds)
+    private (WatchOrder Order, List<(BaseItem? Item, string? Error)> Lines) BuildManual(ManualOrder manual, User user, AnimeIdMap.Lookup? animeIds, string source = "Manual")
     {
         ArgumentNullException.ThrowIfNull(manual);
         var lines = new List<(BaseItem? Item, string? Error)>();
@@ -56,11 +56,12 @@ public partial class WatchOrderService
                 Title = line.Title ?? (found is null ? line.Text : Describe(found)),
                 JellyfinId = Id(found),
                 Request = found is null ? ManualRequest(line, animeIds) : null,
+                Ref = line.Source is null ? null : line.Text.Split('|')[0].Trim(),
             });
         }
 
         var name = string.IsNullOrWhiteSpace(manual.Name) ? "Ordem manual" : manual.Name;
-        return (new WatchOrder("manual-" + manual.Id, name, "Manual", entries), lines);
+        return (new WatchOrder(source.ToLowerInvariant() + "-" + manual.Id, name, source, entries), lines);
     }
 
     /// <summary>
@@ -196,15 +197,17 @@ public partial class WatchOrderService
         _ => [item.Id],
     };
 
-    private List<WatchOrder> GetManualOrders(BaseItem item, User user, AnimeIdMap.Lookup? animeIds)
+    private List<WatchOrder> GetManualOrders(BaseItem item, User user, AnimeIdMap.Lookup? animeIds, IReadOnlyList<ManualOrder> curated)
     {
         var orders = new List<WatchOrder>();
         var lineage = Lineage(item);
+        var all = (Plugin.Instance?.Configuration.ManualOrders ?? []).Select(m => (Order: m, Source: "Manual"))
+            .Concat(curated.Select(c => (Order: c, Source: "Curadoria")));
 
         // shortcut: every configured order is resolved on every page view; cache per order if admins write hundreds
-        foreach (var manual in Plugin.Instance?.Configuration.ManualOrders ?? [])
+        foreach (var (manual, source) in all)
         {
-            var (order, lines) = BuildManual(manual, user, animeIds);
+            var (order, lines) = BuildManual(manual, user, animeIds, source);
             if (lines.Any(l => l.Item is not null && (lineage.Contains(l.Item.Id) || Lineage(l.Item).Contains(item.Id))))
             {
                 // unparseable lines only matter in the editor's preview

@@ -54,6 +54,11 @@ public sealed class WatchOrderEntry
     public string? JellyfinId { get; set; }
 
     /// <summary>
+    /// Gets or sets the line reference (e.g. <c>tmdb:tv:1399 S01</c>) of manual and curated entries, so they can be copied.
+    /// </summary>
+    public string? Ref { get; set; }
+
+    /// <summary>
     /// Gets or sets what to ask Seerr for; set only for entries missing from the library when Seerr is configured.
     /// </summary>
     public SeerrRequest? Request { get; set; }

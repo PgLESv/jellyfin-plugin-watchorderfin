@@ -1,0 +1,49 @@
+[
+  {
+    "id": "mcu-infinity-saga-chronological",
+    "name": "MCU: Saga do Infinito (cronológica)",
+    "entries": [
+      "tmdb:movie:1771 | Capitão América: O Primeiro Vingador",
+      "tmdb:movie:299537 | Capitã Marvel",
+      "tmdb:movie:1726 | Homem de Ferro",
+      "tmdb:movie:10138 | Homem de Ferro 2",
+      "tmdb:movie:1724 | O Incrível Hulk",
+      "tmdb:movie:10195 | Thor",
+      "tmdb:movie:24428 | Os Vingadores",
+      "tmdb:movie:76338 | Thor: O Mundo Sombrio",
+      "tmdb:movie:68721 | Homem de Ferro 3",
+      "tmdb:movie:100402 | Capitão América 2: O Soldado Invernal",
+      "tmdb:movie:118340 | Guardiões da Galáxia",
+      "tmdb:movie:283995 | Guardiões da Galáxia Vol. 2",
+      "tmdb:movie:99861 | Vingadores: Era de Ultron",
+      "tmdb:movie:102899 | Homem-Formiga",
+      "tmdb:movie:271110 | Capitão América: Guerra Civil",
+      "tmdb:movie:497698 | Viúva Negra",
+      "tmdb:movie:284054 | Pantera Negra",
+      "tmdb:movie:315635 | Homem-Aranha: De Volta ao Lar",
+      "tmdb:movie:284052 | Doutor Estranho",
+      "tmdb:movie:284053 | Thor: Ragnarok",
+      "tmdb:movie:363088 | Homem-Formiga e a Vespa",
+      "tmdb:movie:299536 | Vingadores: Guerra Infinita",
+      "tmdb:movie:299534 | Vingadores: Ultimato",
+      "tmdb:movie:429617 | Homem-Aranha: Longe de Casa"
+    ]
+  },
+  {
+    "id": "star-wars-skywalker-chronological",
+    "name": "Star Wars: filmes (cronológica)",
+    "entries": [
+      "tmdb:movie:1893 | Star Wars: Episódio I - A Ameaça Fantasma",
+      "tmdb:movie:1894 | Star Wars: Episódio II - Ataque dos Clones",
+      "tmdb:movie:1895 | Star Wars: Episódio III - A Vingança dos Sith",
+      "tmdb:movie:348350 | Han Solo: Uma História Star Wars",
+      "tmdb:movie:330459 | Rogue One: Uma História Star Wars",
+      "tmdb:movie:11 | Star Wars: Episódio IV - Uma Nova Esperança",
+      "tmdb:movie:1891 | Star Wars: Episódio V - O Império Contra-Ataca",
+      "tmdb:movie:1892 | Star Wars: Episódio VI - O Retorno de Jedi",
+      "tmdb:movie:140607 | Star Wars: Episódio VII - O Despertar da Força",
+      "tmdb:movie:181808 | Star Wars: Episódio VIII - Os Últimos Jedi",
+      "tmdb:movie:181812 | Star Wars: Episódio IX - A Ascensão Skywalker"
+    ]
+  }
+]

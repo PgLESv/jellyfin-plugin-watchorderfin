@@ -27,6 +27,7 @@
 
     // the line a manual order stores for an entry of an automatic order
     function refOf(entry) {
+        if (entry.Ref) return entry.Ref;
         if (entry.Kind === 'anime' && entry.AniListId) return 'anilist:' + entry.AniListId;
         if (entry.Kind === 'movie' && entry.TmdbId) return 'tmdb:movie:' + entry.TmdbId;
         if (entry.Kind === 'episode' && entry.TmdbId) return 'tmdb:tv:' + entry.TmdbId + ' S' + pad(entry.Season) + 'E' + pad(entry.Episode);
