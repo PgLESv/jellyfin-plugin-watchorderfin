@@ -7,7 +7,7 @@ verificada no navegador antes da próxima começar.
 |---|---|---|
 | **v0.9.0** ✔ | 1. Liga/desliga por fonte · 2. Cache em disco | Base para o resto: controla o que roda e torna o primeiro acesso rápido. |
 | **v0.10.0** ✔ | 3. Progresso assistido · 4. Episódios pelo ID do TMDB | Mudam a forma como as entradas são ligadas à biblioteca. Vale testar juntos. |
-| **v0.11.0** | 5. Nota por entrada · 6. `imdb:` e linhas só com título · 7. Exportar e importar JSON | Tudo no formato das ordens manuais e no editor. |
+| **v0.11.0** ✔ | 5. Nota por entrada · 6. `imdb:` e linhas só com título · 7. Exportar e importar JSON | Tudo no formato das ordens manuais e no editor. |
 
 ---
 

@@ -263,7 +263,8 @@ public partial class WatchOrderService
             var entries = episodes.Where(e => !e.IsFiller).Select(e => new WatchOrderEntry
             {
                 Kind = "episode",
-                Title = string.Create(CultureInfo.InvariantCulture, $"{e.Number}. {e.Title}{(e.IsMixed ? " (canon + filler)" : string.Empty)}"),
+                Title = string.Create(CultureInfo.InvariantCulture, $"{e.Number}. {e.Title}"),
+                Note = e.IsMixed ? "canon + filler" : null,
                 JellyfinId = e.Number <= library.Count ? library[e.Number - 1].Id.ToString("N", CultureInfo.InvariantCulture) : null,
             }).ToList();
             orders.Add(new WatchOrder("filler-" + series.Id.ToString("N", CultureInfo.InvariantCulture), $"Sem filler: {show}", "AnimeFillerList", entries));

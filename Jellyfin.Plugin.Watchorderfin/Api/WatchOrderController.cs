@@ -89,8 +89,16 @@ public class WatchOrderController : ControllerBase
 
         var (built, lines) = await _service.PreviewManualAsync(order, user, cancellationToken).ConfigureAwait(false);
         // the editor needs each line's reference back to re-save it; Parse yields the same lines in the same order
-        var refs = ManualOrderParser.Parse(order.Entries).Select(l => l.Text.Split('|')[0].Trim());
-        return Ok(built.Entries.Zip(lines, refs).Select(x => new { x.First.Title, x.First.JellyfinId, x.Second.Error, Ref = x.Third }));
+        var parsed = ManualOrderParser.Parse(order.Entries);
+        var result = new List<object>();
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            var entry = built.Entries[i];
+            var candidates = await _service.CandidatesAsync(parsed[i], lines[i].Item is not null, user, cancellationToken).ConfigureAwait(false);
+            result.Add(new { entry.Title, entry.JellyfinId, lines[i].Error, Ref = parsed[i].Text.Split('|')[0].Trim(), entry.Note, Source = parsed[i].Source, Candidates = candidates });
+        }
+
+        return Ok(result);
     }
 
     /// <summary>

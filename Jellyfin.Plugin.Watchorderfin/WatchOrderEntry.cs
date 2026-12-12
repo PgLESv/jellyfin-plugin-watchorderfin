@@ -65,6 +65,11 @@ public sealed class WatchOrderEntry
     public int? TmdbEpisodeId { get; set; }
 
     /// <summary>
+    /// Gets or sets a short note shown next to the title, e.g. "opcional" or "canon + filler".
+    /// </summary>
+    public string? Note { get; set; }
+
+    /// <summary>
     /// Gets or sets whether the user has watched the entry (a series or season: every regular episode); null when the
     /// entry is not in the library.
     /// </summary>

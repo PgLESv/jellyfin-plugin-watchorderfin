@@ -58,8 +58,10 @@ Ficam em *Painel > Plugins > Watchorderfin*, no editor visual. Lá dá para:
 
 - **Buscar na biblioteca**, descendo de série para temporada e episódio.
 - **Buscar no TMDB e no AniList** o que você ainda não tem.
-- **Reordenar** arrastando ou com ↑ ↓, e **editar o título** de cada entrada.
-- **Importar** de uma playlist sua, de uma lista do Trakt ou MDBList, ou colando uma lista.
+- **Reordenar** arrastando ou com ↑ ↓, **editar o título** e pôr uma **nota** em cada entrada (opcional, filler, recap...).
+- **Importar** de uma playlist sua, de uma lista do Trakt ou MDBList, ou colando uma lista. Na lista colada valem IDs do
+  IMDb e também linhas só com o nome: o editor busca no TMDB e no AniList e você escolhe qual é antes de salvar.
+- **Exportar e importar** ordens em JSON, no mesmo formato das ordens curadas.
 
 No modal, administradores também podem:
 
@@ -68,10 +70,11 @@ No modal, administradores também podem:
 - **abrir o editor** direto numa ordem manual.
 
 Uma ordem aparece na página de todo item que faz parte dela, e na série e na temporada dos episódios dela.
-Cada linha tem uma referência e, opcionalmente, um título:
+Cada linha tem uma referência e, opcionalmente, um título e uma nota:
 
 ```
-tmdb:movie:1771 | Capitão América: O Primeiro Vingador
+tmdb:movie:1771 | Capitão América: O Primeiro Vingador | opcional
+imdb:tt0371746             # vira tmdb:movie:... na prévia, se não estiver na biblioteca
 tmdb:tv:84958 S01          # temporada
 tmdb:tv:84958 S01E03       # episódio
 anilist:16498

@@ -37,6 +37,57 @@ public partial class WatchOrderService
     public async Task<(WatchOrder Order, List<(BaseItem? Item, string? Error)> Lines)> PreviewManualAsync(ManualOrder manual, User user, CancellationToken cancellationToken)
         => BuildManual(manual, user, await _animeIds.GetAsync(cancellationToken).ConfigureAwait(false));
 
+    /// <summary>
+    /// Finds what an imdb: line outside the library or a title-only line may be, for the admin to confirm.
+    /// </summary>
+    /// <param name="line">The parsed line.</param>
+    /// <param name="inLibrary">Whether the line already matched a library item.</param>
+    /// <param name="user">The admin.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Up to 5 candidates; empty when there is nothing to confirm.</returns>
+    internal async Task<List<ManualSearchResult>> CandidatesAsync(ManualLine line, bool inLibrary, User user, CancellationToken cancellationToken)
+    {
+        if (line.Source == "imdb" && !inLibrary)
+        {
+            var found = await _tmdb.GetAsync($"find/{line.Id}?external_source=imdb_id", cancellationToken).ConfigureAwait(false);
+            var result = new List<ManualSearchResult>();
+            foreach (var (array, type) in new[] { ("movie_results", "movie"), ("tv_results", "tv") })
+            {
+                if (found?.TryGetProperty(array, out var hits) == true && hits.EnumerateArray().FirstOrDefault() is { ValueKind: JsonValueKind.Object } hit)
+                {
+                    var id = hit.GetProperty("id").GetInt32();
+                    var date = Text(hit, type == "movie" ? "release_date" : "first_air_date");
+                    var title = Text(hit, type == "movie" ? "title" : "name") ?? "?";
+                    result.Add(new ManualSearchResult(
+                        string.Create(CultureInfo.InvariantCulture, $"tmdb:{type}:{id}"),
+                        date is { Length: >= 4 } ? $"{title} ({date[..4]})" : title,
+                        "TMDB",
+                        null,
+                        Id(FindByTmdb(type == "movie" ? BaseItemKind.Movie : BaseItemKind.Series, id, user))));
+                }
+            }
+
+            return result;
+        }
+
+        if (line.Source != "title")
+        {
+            return [];
+        }
+
+        // "Name (2008)": search the name, put hits from that year first
+        var year = TitleYear().Match(line.Id);
+        var query = year.Success ? line.Id[..year.Index].Trim() : line.Id;
+        var hitsByName = await SearchExternalAsync(query, user, cancellationToken).ConfigureAwait(false);
+        return hitsByName
+            .OrderBy(h => year.Success && h.Title.EndsWith($"({year.Groups[1].Value})", StringComparison.Ordinal) ? 0 : 1)
+            .Take(5)
+            .ToList();
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\((\d{4})\)\s*$")]
+    private static partial System.Text.RegularExpressions.Regex TitleYear();
+
     private (WatchOrder Order, List<(BaseItem? Item, string? Error)> Lines) BuildManual(ManualOrder manual, User user, AnimeIdMap.Lookup? animeIds, string source = "Manual")
     {
         ArgumentNullException.ThrowIfNull(manual);
@@ -57,6 +108,7 @@ public partial class WatchOrderService
                 JellyfinId = Id(found),
                 Request = found is null ? ManualRequest(line, animeIds) : null,
                 Ref = line.Source is null ? null : line.Text.Split('|')[0].Trim(),
+                Note = line.Note,
             });
         }
 
@@ -239,6 +291,13 @@ public partial class WatchOrderService
                 return series is null || line.Season is null ? series : FindSeason(series, line.Season.Value, user);
             case "anilist":
                 return FindAnime(number, animeIds, user);
+            case "imdb":
+                return _library.GetItemList(new InternalItemsQuery(user)
+                {
+                    IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Series],
+                    Recursive = true,
+                    HasAnyProviderId = new Dictionary<string, string> { [MetadataProvider.Imdb.ToString()] = line.Id },
+                }) is [var byImdb, ..] ? byImdb : null;
             case "anidb":
                 return animeIds?.ByAniDb(number) is { } mapped
                     ? FindAnime(mapped.AniList, animeIds, user)

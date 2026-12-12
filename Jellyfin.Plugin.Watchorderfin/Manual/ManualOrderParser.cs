@@ -8,9 +8,10 @@ namespace Jellyfin.Plugin.Watchorderfin.Manual;
 /// <summary>
 /// Parses the text of a manual order, one entry per line:
 /// <code>
-/// &lt;ref&gt; [S01[E02]] [| Title]
-/// ref: a Jellyfin details URL or jellyfin:&lt;id&gt;, tmdb:movie:N, tmdb:tv:N, anilist:N, anidb:N
+/// &lt;ref&gt; [S01[E02]] [| Title [| Note]]
+/// ref: a Jellyfin details URL or jellyfin:&lt;id&gt;, tmdb:movie:N, tmdb:tv:N, anilist:N, anidb:N, imdb:ttN
 /// </code>
+/// A line with no recognized ref is a title to look up (source "title").
 /// Empty lines and lines starting with # are ignored.
 /// </summary>
 internal static partial class ManualOrderParser
@@ -31,9 +32,10 @@ internal static partial class ManualOrderParser
                 continue;
             }
 
-            var bar = line.IndexOf('|', StringComparison.Ordinal);
-            var title = bar < 0 ? null : line[(bar + 1)..].Trim();
-            var spec = (bar < 0 ? line : line[..bar]).Trim();
+            var parts = line.Split('|', 3, StringSplitOptions.TrimEntries);
+            var spec = parts[0];
+            var title = parts.Length > 1 ? parts[1] : null;
+            var note = parts.Length > 2 ? parts[2] : null;
 
             int? season = null, episode = null;
             var se = SeasonEpisode().Match(spec);
@@ -45,7 +47,14 @@ internal static partial class ManualOrderParser
             }
 
             var (source, id) = Ref(spec);
-            lines.Add(new ManualLine(source, id, season, episode, string.IsNullOrEmpty(title) ? null : title, line));
+            if (source is null && spec.Length > 0 && !LooksLikeRef().IsMatch(spec))
+            {
+                // just a name, e.g. "Homem de Ferro (2008)": the editor looks it up and asks which one
+                (source, id) = ("title", parts[0]);
+                (season, episode) = (null, null);
+            }
+
+            lines.Add(new ManualLine(source, id, season, episode, string.IsNullOrEmpty(title) ? null : title, line, string.IsNullOrEmpty(note) ? null : note));
         }
 
         return lines;
@@ -67,6 +76,11 @@ internal static partial class ManualOrderParser
         }
 
         var kind = m.Groups[1].Value.ToLowerInvariant();
+        if (kind == "imdb")
+        {
+            return ImdbId().IsMatch(m.Groups[2].Value) ? ("imdb", m.Groups[2].Value.ToLowerInvariant()) : (null, spec);
+        }
+
         var source = kind switch
         {
             "tmdb:movie" => "tmdb-movie",
@@ -83,8 +97,15 @@ internal static partial class ManualOrderParser
     [GeneratedRegex(@"[?&]id=([0-9a-fA-F]{32})")]
     private static partial Regex JellyfinUrl();
 
-    [GeneratedRegex(@"^(tmdb:movie|tmdb:tv|anilist|anidb|jellyfin):([0-9a-fA-F-]+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(tmdb:movie|tmdb:tv|anilist|anidb|jellyfin|imdb):([0-9a-zA-Z-]+)$", RegexOptions.IgnoreCase)]
     private static partial Regex Prefixed();
+
+    // a mistyped ref stays invalid instead of being searched as a title
+    [GeneratedRegex(@"^(tmdb|anilist|anidb|jellyfin|imdb|https?):", RegexOptions.IgnoreCase)]
+    private static partial Regex LooksLikeRef();
+
+    [GeneratedRegex(@"^tt\d+$", RegexOptions.IgnoreCase)]
+    private static partial Regex ImdbId();
 
     [GeneratedRegex(@"\s+S(\d+)(?:E(\d+))?$", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonEpisode();

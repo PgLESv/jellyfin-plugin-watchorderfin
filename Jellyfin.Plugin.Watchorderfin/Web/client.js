@@ -34,7 +34,10 @@
         return entry.JellyfinId ? 'jellyfin:' + entry.JellyfinId : null;
     }
 
-    function line(ref, title) { return ref + ' | ' + String(title).replace(/\|/g, '/').trim(); }
+    function line(ref, title, note) {
+        const clean = (t) => String(t).replace(/\|/g, '/').trim();
+        return ref + ' | ' + clean(title) + (note ? ' | ' + clean(note) : '');
+    }
 
     function editLink(orderId) {
         return '#/configurationpage?name=Watchorderfin&edit=' + encodeURIComponent(orderId);
@@ -94,6 +97,11 @@
         }
     }
 
+    function withNote(node, entry) {
+        if (entry.Note) node.append(' ', el('span', { className: 'wof-note', textContent: entry.Note }));
+        return node;
+    }
+
     function openModal(itemId, orders, admin) {
         const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
         const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -130,7 +138,7 @@
                     });
                     a.addEventListener('click', close);
                     if (entry === next) nextLink = a;
-                    list.append(a);
+                    list.append(withNote(a, entry));
                 } else if (entry.Request) {
                     const ask = el('button', { type: 'button', className: 'wof-btn wof-request', textContent: 'Solicitar' });
                     const what = entry.Request.Season ? 'temporada ' + entry.Request.Season : entry.Request.MediaType === 'tv' ? 'série' : 'filme';
@@ -156,11 +164,11 @@
                     });
                     requestButtons.push({ button: ask, request: entry.Request });
                     list.append(el('div', { className: 'wof-entry wof-row' }, [
-                        el('span', { className: 'wof-missing', textContent: label + ' (não está na biblioteca)' }),
+                        withNote(el('span', { className: 'wof-missing', textContent: label + ' (não está na biblioteca)' }), entry),
                         ask,
                     ]));
                 } else {
-                    list.append(el('div', { className: 'wof-entry wof-missing', textContent: label + ' (não está na biblioteca)' }));
+                    list.append(withNote(el('div', { className: 'wof-entry wof-missing', textContent: label + ' (não está na biblioteca)' }), entry));
                 }
             });
             showStatuses(requestButtons);
@@ -230,7 +238,7 @@
                 copy.addEventListener('click', async () => {
                     copy.disabled = true;
                     const id = newId();
-                    const rows = current.Entries.map((e) => { const r = refOf(e); return r && line(r, e.Title); }).filter(Boolean);
+                    const rows = current.Entries.map((e) => { const r = refOf(e); return r && line(r, e.Title, e.Note); }).filter(Boolean);
                     try {
                         await saveManualOrders((all) => all.concat([{ Id: id, Name: current.Name + ' (cópia)', Entries: rows.join('\n') }]));
                         close();
@@ -316,6 +324,7 @@
 a.wof-entry:hover,a.wof-entry:focus{background:#00a4dc33}
 .wof-missing{opacity:.5}
 .wof-played{opacity:.6}
+.wof-note{font-size:.8em;font-weight:normal;padding:.05em .45em;border-radius:.6em;background:#ffffff22;white-space:nowrap}
 .wof-next{background:#00a4dc22;border-left:3px solid #00a4dc;font-weight:bold}
 a.wof-continue{display:block;margin:.2em 0 .6em;text-align:center;text-decoration:none}
 .wof-admin{border-top:1px solid #444;margin-top:.8em;padding-top:.6em}

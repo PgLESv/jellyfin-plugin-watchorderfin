@@ -30,6 +30,8 @@
             #WatchorderfinConfigPage .wof-ok { background: #2e7d3255; }
             #WatchorderfinConfigPage .wof-missing { background: #f9a82555; }
             #WatchorderfinConfigPage .wof-invalid { background: #c6282855; }
+            #WatchorderfinConfigPage .wof-confirm { background: #1565c055; }
+            #WatchorderfinConfigPage .wof-note-input { width: 8em; flex: none; }
             #WatchorderfinConfigPage .wof-results { max-height: 26em; overflow-y: auto; margin-top: .4em; }
             #WatchorderfinConfigPage .wof-result { display: flex; align-items: center; gap: .6em; padding: .3em .2em; border-bottom: 1px solid rgba(128,128,128,.15); }
             #WatchorderfinConfigPage .wof-children { margin-left: 2.4em; }
@@ -119,6 +121,11 @@
                     </div>
                     <div id="wofOrderList"></div>
                     <button type="button" id="wofNew" class="wof-btn wof-btn-primary">+ Nova ordem</button>
+                    <button type="button" id="wofExportAll" class="wof-btn">Exportar todas</button>
+                    <button type="button" id="wofImportFile" class="wof-btn">Importar arquivo</button>
+                    <input type="file" id="wofImportInput" accept=".json,application/json" hidden />
+                    <div class="fieldDescription">Exporta no mesmo formato das ordens curadas (<code>id</code>, <code>name</code>, <code>entries</code>).
+                        Importar aceita uma ordem ou uma lista; cada uma vira uma ordem nova.</div>
                 </div>
 
                 <div id="wofEditor" hidden>
@@ -127,6 +134,7 @@
 
                     <div class="wof-section">Entradas <span class="wof-muted">(arraste ⋮⋮ ou use ↑ ↓ para reordenar; o título é editável)</span></div>
                     <ol id="wofRows" class="wof-rows"></ol>
+                    <datalist id="wofNotes"><option value="opcional"></option><option value="filler"></option><option value="recap"></option><option value="canon + filler"></option></datalist>
 
                     <div class="wof-section">Adicionar</div>
                     <input id="wofSearch" class="wof-text" type="search" placeholder="Buscar filme, série ou anime (biblioteca, TMDB e AniList)" autocomplete="off" />
@@ -152,7 +160,8 @@
                     <details>
                         <summary>Colar uma lista (Chiaki, wiki, Reddit...)</summary>
                         <div class="fieldDescription">Uma entrada por linha: link da página do item no Jellyfin, <code>tmdb:movie:1771</code>,
-                            <code>tmdb:tv:84958 S01E03</code>, <code>anilist:16498</code> ou <code>anidb:4563</code>. Opcional: <code>| título</code>.</div>
+                            <code>tmdb:tv:84958 S01E03</code>, <code>anilist:16498</code>, <code>anidb:4563</code>, <code>imdb:tt0371746</code>
+                            ou só o nome, como <code>Homem de Ferro (2008)</code> (você confirma qual é). Opcional: <code>| título | nota</code>.</div>
                         <textarea id="wofPaste" class="wof-text" rows="6"></textarea>
                         <button type="button" id="wofImportPaste" class="wof-btn" style="margin-top:.4em">Adicionar linhas</button>
                     </details>
@@ -214,18 +223,39 @@
                         dataType: 'json'
                     }).then(function (lines) {
                         return lines.map(function (l) {
-                            return {
+                            var row = {
                                 ref: l.Ref,
                                 title: l.Title,
+                                note: l.Note || '',
                                 jellyfinId: l.JellyfinId,
+                                candidates: l.Candidates || [],
                                 status: l.JellyfinId ? 'ok' : (l.Error === 'Formato não reconhecido' ? 'invalid' : 'missing')
                             };
+                            // a line without a title shows its own text as title: the candidate's name is better
+                            var untitled = row.title.indexOf(row.ref) === 0;
+                            if (l.Source === 'imdb' && !l.JellyfinId && row.candidates.length) {
+                                // an IMDb id is unambiguous: store TMDB's id, which Seerr can request
+                                choose(row, row.candidates[0], untitled);
+                            } else if (l.Source === 'title') {
+                                row.status = 'confirm';
+                            }
+                            return row;
                         });
                     });
                 }
 
+                function choose(row, candidate, useTitle) {
+                    row.ref = candidate.Ref;
+                    if (useTitle) row.title = candidate.Title;
+                    row.jellyfinId = candidate.JellyfinId;
+                    row.image = candidate.Image;
+                    row.status = candidate.JellyfinId ? 'ok' : 'missing';
+                    row.candidates = [];
+                }
+
                 function serialize(rows) {
-                    return rows.map(function (r) { return r.ref + ' | ' + r.title.replace(/\|/g, '/').trim(); }).join('\n');
+                    var clean = function (t) { return String(t || '').replace(/\|/g, '/').trim(); };
+                    return rows.map(function (r) { return r.ref + ' | ' + clean(r.title) + (clean(r.note) ? ' | ' + clean(r.note) : ''); }).join('\n');
                 }
 
                 // ---------- list view ----------
@@ -249,6 +279,7 @@
                                     el('div', { className: 'wof-muted', textContent: count + (count === 1 ? ' entrada' : ' entradas') })
                                 ]),
                                 btn('Editar', function () { openEditor(o); }),
+                                btn('Exportar', function () { exportOrders([o], fileName(o.Name || o.Id)); }),
                                 btn('Excluir', function () {
                                     if (!window.confirm('Excluir a ordem "' + (o.Name || 'Sem nome') + '"?')) return;
                                     saveOrders(function (all) { return all.filter(function (x) { return x.Id !== o.Id; }); }).then(function () { showList(); });
@@ -256,6 +287,48 @@
                             ]));
                         });
                     });
+                }
+
+                // ---------- export / import (same format as curated/orders.json) ----------
+
+                function fileName(name) {
+                    return String(name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ordem';
+                }
+
+                function exportOrders(orders, name) {
+                    var data = orders.map(function (o) {
+                        return {
+                            id: o.Id,
+                            name: o.Name,
+                            entries: (o.Entries || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean)
+                        };
+                    });
+                    var blob = new Blob([JSON.stringify(data.length === 1 ? data[0] : data, null, 2)], { type: 'application/json' });
+                    var a = el('a', { href: URL.createObjectURL(blob), download: name + '.json' });
+                    document.body.append(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+                    var local = data.some(function (o) { return o.entries.some(function (l) { return /^jellyfin:|[?&]id=[0-9a-f]{32}/i.test(l); }); });
+                    if (local) window.alert('Algumas entradas usam o ID do item neste servidor (jellyfin:...) e não vão funcionar em outro servidor.');
+                }
+
+                function importOrders(text) {
+                    var data = JSON.parse(text);
+                    var list = Array.isArray(data) ? data : [data];
+                    var orders = list.map(function (o) {
+                        var entries = Array.isArray(o.entries) ? o.entries : typeof o.Entries === 'string' ? o.Entries.split('\n') : null;
+                        if (!o || !entries || entries.some(function (l) { return typeof l !== 'string'; })) throw new Error('formato');
+                        return { Id: String(o.id || o.Id || ''), Name: String(o.name || o.Name || 'Ordem importada'), Entries: entries.join('\n') };
+                    });
+                    return saveOrders(function (all) {
+                        orders.forEach(function (o) {
+                            // an id already in use gets a new one: importing never overwrites an order
+                            if (!o.Id || all.some(function (x) { return x.Id === o.Id; })) o.Id = newId();
+                            all.push(o);
+                        });
+                        return all;
+                    }).then(function () { return orders.length; });
                 }
 
                 function saveOrders(change) {
@@ -299,15 +372,31 @@
                     editing.rows.forEach(function (row, i) {
                         var title = el('input', { className: 'wof-text wof-grow', value: row.title, ariaLabel: 'Título da entrada ' + (i + 1) });
                         title.addEventListener('input', function () { row.title = title.value; });
+                        var note = el('input', { className: 'wof-text wof-note-input', value: row.note || '', placeholder: 'nota', ariaLabel: 'Nota da entrada ' + (i + 1) });
+                        note.setAttribute('list', 'wofNotes');
+                        note.addEventListener('input', function () { row.note = note.value; });
                         var badge = {
                             ok: ['wof-ok', 'Na biblioteca'],
                             missing: ['wof-missing', 'Fora da biblioteca'],
-                            invalid: ['wof-invalid', 'Inválida']
+                            invalid: ['wof-invalid', 'Inválida'],
+                            confirm: row.candidates && row.candidates.length ? ['wof-confirm', 'Confirmar'] : ['wof-invalid', 'Não encontrado']
                         }[row.status];
+                        var pick = null;
+                        if (row.status === 'confirm' && row.candidates.length) {
+                            // a title-only line: the admin picks which one it is
+                            var options = el('select', { className: 'wof-text', ariaLabel: 'Qual é a entrada ' + (i + 1) },
+                                row.candidates.map(function (c, k) { return el('option', { value: String(k), textContent: c.Title + ' · ' + c.Detail + (c.JellyfinId ? ' · na biblioteca' : '') }); }));
+                            pick = el('span', { style: 'display:flex;gap:.4em;align-items:center' }, [options, btn('Usar', function () {
+                                choose(row, row.candidates[Number(options.value)], true);
+                                renderRows();
+                            })]);
+                        }
                         var li = el('li', { className: 'wof-row', draggable: true }, [
                             el('span', { className: 'wof-handle', textContent: '⋮⋮', ariaHidden: 'true' }),
                             thumb(libraryImage(row.jellyfinId) || row.image),
                             title,
+                            pick,
+                            note,
                             el('span', { className: 'wof-badge ' + badge[0], textContent: badge[1], title: row.ref }),
                             btn('↑', function () { move(i, i - 1); }, { className: 'wof-btn wof-icon', ariaLabel: 'Subir', disabled: i === 0 }),
                             btn('↓', function () { move(i, i + 1); }, { className: 'wof-btn wof-icon', ariaLabel: 'Descer', disabled: i === editing.rows.length - 1 }),
@@ -501,10 +590,33 @@
                 });
 
                 $('#wofNew').addEventListener('click', function () { openEditor({}); });
+                $('#wofExportAll').addEventListener('click', function () {
+                    getConfig().then(function (config) {
+                        var orders = config.ManualOrders || [];
+                        if (!orders.length) { window.alert('Nenhuma ordem manual para exportar.'); return; }
+                        exportOrders(orders, 'watchorderfin-ordens');
+                    });
+                });
+                $('#wofImportFile').addEventListener('click', function () { $('#wofImportInput').click(); });
+                $('#wofImportInput').addEventListener('change', function () {
+                    var file = this.files[0];
+                    this.value = '';
+                    if (!file) return;
+                    file.text().then(importOrders).then(function (count) {
+                        showList();
+                        window.alert(count + (count === 1 ? ' ordem importada.' : ' ordens importadas.'));
+                    }).catch(function () {
+                        window.alert('Arquivo inválido: esperado o formato { "id", "name", "entries": [linhas] } ou uma lista deles.');
+                    });
+                });
                 $('#wofCancel').addEventListener('click', function () { showList(); });
                 $('#wofSave').addEventListener('click', function () {
                     var name = $('#wofName').value.trim();
                     if (!name) { $('#wofName').focus(); window.alert('Dê um nome para a ordem.'); return; }
+                    if (editing.rows.some(function (r) { return r.status === 'confirm'; })) {
+                        window.alert('Há entradas por nome ainda não confirmadas. Escolha qual é cada uma (Usar) ou remova-as antes de salvar.');
+                        return;
+                    }
                     var order = { Id: editing.Id, Name: name, Entries: serialize(editing.rows) };
                     saveOrders(function (all) {
                         var i = all.findIndex(function (x) { return x.Id === order.Id; });
